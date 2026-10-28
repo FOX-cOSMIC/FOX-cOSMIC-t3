@@ -189,6 +189,7 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+shift+4", command: "usage.period.quarter", when: "usagePageOpen && !isMac" },
   { key: "mod+alt+3", command: "usage.period.month", when: "usagePageOpen && isMac" },
   { key: "mod+alt+4", command: "usage.period.quarter", when: "usagePageOpen && isMac" },
+  { key: "mod+shift+0", command: "usage.period.all", when: "usagePageOpen" },
 ];
 
 // Names people write for keys that a browser reports under another name, including the arrow
