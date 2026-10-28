@@ -16,6 +16,7 @@ export const WINDOW_OPTIONS = [
   { days: 7, label: msg("7 days"), command: "usage.period.week" },
   { days: 30, label: msg("30 days"), command: "usage.period.month" },
   { days: 90, label: msg("90 days"), command: "usage.period.quarter" },
+  { days: "all", label: msg("All time"), command: "usage.period.all" },
 ] as const;
 
 // Popovers are left out: the page's open on hover and leave the page usable.
@@ -35,6 +36,11 @@ function isUsageCovered() {
       usageModal === null ||
       (usageModal.compareDocumentPosition(overlay) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
   );
+}
+
+/** ToggleGroup and Select report the option's value as a string. */
+export function windowOptionForValue(value: string | null | undefined) {
+  return WINDOW_OPTIONS.find((option) => String(option.days) === value);
 }
 
 export function resolveUsageShortcut(
