@@ -246,7 +246,8 @@ export function decodeScanCache(
         model === undefined ||
         (unresolvedServiceTierTurnId != null && typeof unresolvedServiceTierTurnId !== "string") ||
         typeof cacheCreation1h !== "number" ||
-        !Number.isFinite(cacheCreation1h) ||
+        !Number.isSafeInteger(cacheCreation1h) ||
+        cacheCreation1h < 0 ||
         typeof modelCalls !== "number" ||
         !Number.isFinite(modelCalls) ||
         modelCalls < 0 ||
