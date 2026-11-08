@@ -8,7 +8,7 @@ const TOKEN = new RegExp(`${LETTER}(?:[^\\s${UNSPACED_SCRIPTS}]*${LETTER})?`, "g
 const WORD_CHAR = new RegExp(`^${WORD_CHARACTER}$`, "v");
 
 /**
- * Terms match ignoring spaces and capitals, and terms of 7+ letters also match one letter off.
+ * Terms match ignoring spaces and capitals, and terms of 9+ letters also match one letter off.
  * Shorter terms match exactly only, so near misses cannot rewrite ordinary words.
  */
 export function makeSpeechTextCorrector(
@@ -122,7 +122,7 @@ export function makeSpeechTextCorrector(
         break;
       }
       const oneLetterOff =
-        custom.key.length >= 7 &&
+        custom.key.length >= 9 &&
         Math.abs(candidate.length - custom.key.length) <= 1 &&
         editDistance(candidate, custom.key) === 1;
       if (oneLetterOff && !best)
