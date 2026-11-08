@@ -1100,7 +1100,8 @@ export function resolveWindowsServerAsarIgnoreGlobs(arch: typeof BuildArch.Type)
   ];
 }
 
-// Loose files slow NSIS installs. Web assets over LARGE_ASSET_BYTES count toward this too.
+// Keeps Windows update installs fast. The dictation runtime's 13 native libraries bring the payload
+// to 82 files, so the limit leaves room for a few more.
 export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 90;
 export const WINDOWS_SERVER_RESOURCE_SOURCE_DIR = "apps/desktop/prod-resources/windows-server";
 export const WINDOWS_SERVER_EXTRA_RESOURCES = [
