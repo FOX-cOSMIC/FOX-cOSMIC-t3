@@ -7,13 +7,14 @@ const WORD_CHARACTER = `[[\\p{L}\\p{M}\\p{N}\\p{Pc}]--[${UNSPACED_SCRIPTS}]]`;
 const TOKEN = new RegExp(`${LETTER}(?:[^\\s${UNSPACED_SCRIPTS}]*${LETTER})?`, "gv");
 const WORD_CHAR = new RegExp(`^${WORD_CHARACTER}$`, "v");
 
-/** Fuzzy-matches preferred terms and rewrites aliases to their preferred spelling. */
+/**
+ * Terms match ignoring spaces and capitals, and terms of 7+ letters also match one letter off.
+ * Shorter terms match exactly only, so near misses cannot rewrite ordinary words.
+ */
 export function makeSpeechTextCorrector(
   words: readonly string[],
   dictionary: SpeechCustomWords = [],
 ) {
-  const MATCH_THRESHOLD = 0.18;
-
   const ASCII_SIMPLE = /^[a-z0-9]+$/i;
   const NON_ALNUM = /[^\p{L}\p{M}\p{N}]+/gu;
   const matchKey = (value: string) =>
@@ -22,39 +23,6 @@ export function makeSpeechTextCorrector(
       : value.normalize("NFC").replace(NON_ALNUM, "").toLocaleLowerCase();
 
   const isAsciiKey = (value: string) => ASCII_SIMPLE.test(value);
-
-  const SOUNDEX_MAP: Readonly<Record<string, string>> = {
-    B: "1",
-    F: "1",
-    P: "1",
-    V: "1",
-    C: "2",
-    G: "2",
-    J: "2",
-    K: "2",
-    Q: "2",
-    S: "2",
-    X: "2",
-    Z: "2",
-    D: "3",
-    T: "3",
-    L: "4",
-    M: "5",
-    N: "5",
-    R: "6",
-  };
-  const soundex = (value: string) => {
-    const upper = value.toUpperCase();
-    const first = upper[0] ?? "";
-    let previous = SOUNDEX_MAP[first] ?? "0";
-    let result = first;
-    for (let i = 1; i < upper.length && result.length < 4; i += 1) {
-      const next = SOUNDEX_MAP[upper[i]!] ?? "0";
-      if (next !== "0" && next !== previous) result += next;
-      previous = next;
-    }
-    return `${result}000`.slice(0, 4);
-  };
 
   // Reuse two flat Int32Array rows across editDistance calls (inputs are capped at 50 chars).
   let prevRow = new Int32Array(64);
@@ -104,13 +72,10 @@ export function makeSpeechTextCorrector(
     readonly key: string;
     readonly innerPossessives: number;
     readonly hasPossessive: boolean;
-    readonly isAlpha: boolean;
-    readonly soundex: string;
   };
 
   const possessive = /['’]s$/iu;
   const innerPossessivePattern = /['’]s(?=\s)/giu;
-  const alphaOnly = /^[a-z]+$/i;
   const horizontalSpace = /^[\t\p{Zs}]+$/u;
   const validToken = /^[\p{L}\p{M}\p{N}'’-]+$/u;
   const innerPossessives = (value: string) => {
@@ -130,17 +95,12 @@ export function makeSpeechTextCorrector(
       });
       const wordInner = innerPossessives(word);
       const wordPossessive = possessive.test(word);
-      return [...new Set(keys)].filter(isAsciiKey).map((key) => {
-        const isAlpha = alphaOnly.test(key);
-        return {
-          word,
-          key,
-          innerPossessives: wordInner,
-          hasPossessive: wordPossessive,
-          isAlpha,
-          soundex: isAlpha ? soundex(key) : "",
-        };
-      });
+      return [...new Set(keys)].filter(isAsciiKey).map((key) => ({
+        word,
+        key,
+        innerPossessives: wordInner,
+        hasPossessive: wordPossessive,
+      }));
     });
 
   type Match = { readonly word: string; readonly score: number; readonly suffix: string };
@@ -151,38 +111,22 @@ export function makeSpeechTextCorrector(
     const stem = suffix ? key.slice(0, -1) : key;
     if (!isAsciiKey(stem) || stem.length > 50) return undefined;
     const inner = hasApostrophe ? innerPossessives(phrase) : 0;
-    const keyIsAlpha = alphaOnly.test(key);
-    const stemIsAlpha = suffix ? alphaOnly.test(stem) : keyIsAlpha;
-    let keySoundex: string | undefined;
-    let stemSoundex: string | undefined;
     let best: Match | undefined;
     for (let i = 0; i < keys.length; i += 1) {
       const custom = keys[i]!;
       if (inner > 0 && inner > custom.innerPossessives) continue;
       const keepSuffix = suffix !== "" && !custom.hasPossessive;
       const candidate = keepSuffix ? stem : key;
-      const candLen = candidate.length;
-      const custLen = custom.key.length;
-      if (candLen === custLen && candidate === custom.key) {
+      if (candidate === custom.key) {
         best = { word: custom.word, score: 0, suffix: keepSuffix ? suffix : "" };
         break;
       }
-      if (candLen < 4 || custLen < 4) continue;
-      const longest = candLen > custLen ? candLen : custLen;
-      const lenDiff = candLen > custLen ? candLen - custLen : custLen - candLen;
-      if (lenDiff > (longest * 0.25 > 2 ? longest * 0.25 : 2)) continue;
-      const distance = editDistance(candidate, custom.key) / longest;
-      // Even with a 0.3x phonetic discount, distances >= 0.6 can never beat MATCH_THRESHOLD (0.18).
-      if (distance >= 0.6) continue;
-      let score = distance;
-      if (custom.isAlpha && (keepSuffix ? stemIsAlpha : keyIsAlpha)) {
-        const candSoundex = keepSuffix
-          ? (stemSoundex ??= soundex(stem))
-          : (keySoundex ??= soundex(key));
-        if (candSoundex === custom.soundex) score = distance * 0.3;
-      }
-      if (score < MATCH_THRESHOLD && (!best || score < best.score))
-        best = { word: custom.word, score, suffix: keepSuffix ? suffix : "" };
+      const oneLetterOff =
+        custom.key.length >= 7 &&
+        Math.abs(candidate.length - custom.key.length) <= 1 &&
+        editDistance(candidate, custom.key) === 1;
+      if (oneLetterOff && !best)
+        best = { word: custom.word, score: 1, suffix: keepSuffix ? suffix : "" };
     }
     return best;
   };
