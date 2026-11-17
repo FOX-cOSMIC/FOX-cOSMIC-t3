@@ -2,7 +2,7 @@
 
 Open **Usage** (`mod+u`) and enable **Show in Usage** for each provider you want scanned under **Settings → Providers**. This allows reading local history and, for some providers, sign-in data. Costs estimate API prices and can differ from your bill. `/wrapped` shows your year.
 
-Scanned history defaults to 92 days. Change `usageHistoryRetentionDays` in `userdata/settings.json`. Views cover up to 90 days.
+Scanned history is kept for good by default. To limit it, set `usageHistoryRetentionDays` in `userdata/settings.json` to a number of days. Lowering it prunes older history on the next refresh. Views cover up to 90 days.
 
 ## Read usage from the CLI
 
