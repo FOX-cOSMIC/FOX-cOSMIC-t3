@@ -440,6 +440,10 @@ import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { ComposerSurface } from "./chat/ComposerSurface";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
 import {
+  isStartedThreadDetailLoading,
+  resolveComposerContextWindow,
+} from "./chat/ContextWindowMeter.logic";
+import {
   deriveLatestContextWindowSnapshot,
   hasDismissedResumeCompaction,
   keptProviderTurns,
@@ -3088,6 +3092,17 @@ export default function ChatView(props: ChatViewProps) {
     pendingUserInputs.length > 0;
   // A typed /compact queues behind a running turn, so only the immediate compaction waits for idle.
   const compactDisabled = compactThreadUnavailable || isWorking || missingWorkspace !== null;
+  const compactDisabledReason = compactDisabled
+    ? !canOperateThread
+      ? gt("This connection cannot change threads.")
+      : !activeProject
+        ? gt("Choose a project before compacting")
+        : !manualCompactionProviderAvailable
+          ? gt("Compaction is unavailable for this provider")
+          : missingWorkspace !== null
+            ? gt("Workspace folder missing")
+            : gt("Compacting is unavailable right now")
+    : null;
   // The context window is the current conversation's, so neither a handoff destination nor
   // the fresh session armed by /clear inherits it.
   const resumeCompactionDeadlineMs =
@@ -4614,8 +4629,18 @@ export default function ChatView(props: ChatViewProps) {
                                 activeThreadModelSelection={composerThreadModelSelection}
                                 activeProjectId={activeProject?.id ?? null}
                                 projectName={activeProject?.title}
+                                contextWindow={resolveComposerContextWindow(activeContextWindow, {
+                                  handoffPending: pendingHandoff !== null,
+                                  freshSessionPending,
+                                })}
+                                startedThreadDetailLoading={isStartedThreadDetailLoading({
+                                  detailLoading: threadDetailLoading,
+                                  environmentUnavailable: activeEnvironmentUnavailable,
+                                  threadStarted: threadHasStarted(serverThread),
+                                })}
                                 compactThreadUnavailable={compactThreadUnavailable}
                                 compactDisabled={compactDisabled}
+                                compactDisabledReason={compactDisabledReason}
                                 resolvedTheme={resolvedTheme}
                                 settings={settings}
                                 keybindings={keybindings}
