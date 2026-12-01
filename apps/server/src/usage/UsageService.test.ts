@@ -349,6 +349,8 @@ function totalOutputTokens(summary: { buckets: readonly { totals: { outputTokens
 
 const CURSOR_NOW = Date.parse("2026-08-02T12:00:00Z");
 const HOUR_MS = 60 * 60 * 1000;
+/** Cursor usage reads never start before this, whatever the retention. */
+const CURSOR_HISTORY_START_MS = Date.UTC(2023, 0, 1);
 
 function makeFakeCursor() {
   const state = {
@@ -1938,10 +1940,10 @@ describe("UsageService", () => {
   );
 
   it.effect.each([
-    { label: "default", retention: undefined, cutoff: 0 },
+    { label: "default", retention: undefined, cutoff: CURSOR_HISTORY_START_MS },
     { label: "92 days", retention: 92, cutoff: CURSOR_NOW - 92 * 24 * HOUR_MS },
-    { label: "unlimited", retention: "unlimited" as const, cutoff: 0 },
-    { label: "36500 days", retention: 36500, cutoff: 0 },
+    { label: "unlimited", retention: "unlimited" as const, cutoff: CURSOR_HISTORY_START_MS },
+    { label: "36500 days", retention: 36500, cutoff: CURSOR_HISTORY_START_MS },
   ])(
     "propagates the $label cutoff and restores the Cursor account cache after a restart",
     ({ retention, cutoff }) =>
@@ -2038,7 +2040,8 @@ describe("UsageService", () => {
       const sources = yield* Fiber.join(wider);
       assert.deepStrictEqual(cursor.state.calls, [
         { sinceMs: input.retentionCutoffMs, untilMs: CURSOR_NOW },
-        { sinceMs: 0, untilMs: input.retentionCutoffMs },
+        // Cursor history starts in 2023, so an unlimited retention reads no earlier.
+        { sinceMs: CURSOR_HISTORY_START_MS, untilMs: input.retentionCutoffMs },
       ]);
       assert.strictEqual(sources[0]?.status, "ok");
       assert.deepStrictEqual(
@@ -2217,6 +2220,36 @@ describe("UsageService", () => {
           }),
         ),
       );
+    }),
+  );
+
+  it.effect("never reads Cursor history from before 2023 when usage is kept for good", () =>
+    Effect.gen(function* () {
+      const { settings, home } = yield* setup;
+      yield* TestClock.setTime(CURSOR_NOW);
+      const cursor = makeFakeCursor();
+      cursor.state.events = [{ timestampMs: CURSOR_NOW - 3 * HOUR_MS, outputTokens: 5 }];
+      const summary = yield* Effect.gen(function* () {
+        const service = yield* makeWithCursor(cursor.read);
+        return yield* service.readSummary({ ...WINDOW, awaitRefresh: true });
+      }).pipe(
+        Effect.provide(
+          layerService({
+            prefix: "usage-service-cursor-history-floor",
+            home,
+            settings: withDefaultInstances(
+              { ...settings, usageHistoryRetentionDays: "unlimited" as const },
+              "cursor",
+            ),
+            platform: "darwin",
+            environment: { CURSOR_API_KEY: "floor-key" },
+          }),
+        ),
+      );
+      assert.strictEqual(totalOutputTokens(summary), 5);
+      assert.isAbove(cursor.state.calls.length, 0);
+      for (const call of cursor.state.calls)
+        assert.isAtLeast(call.sinceMs, CURSOR_HISTORY_START_MS);
     }),
   );
 
