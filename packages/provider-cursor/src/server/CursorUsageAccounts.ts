@@ -34,9 +34,10 @@ const CURSOR_ACCOUNT_READ_ERROR = "Cursor account usage could not be read.";
 /**
  * Cursor keeps no usage history from before 2023, so reads never start earlier. Without this floor,
  * unlimited retention asks for history back to 1970, which a large account splits into endless
- * half-day reads.
+ * half-day reads. The floor only limits reads: saved records older than it are pruned by the
+ * retention setting alone.
  */
-const CURSOR_HISTORY_START_MS = Date.UTC(2023, 0, 1);
+export const CURSOR_HISTORY_START_MS = Date.UTC(2023, 0, 1);
 
 const decodeCacheFile = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Unknown as unknown as Schema.Codec<unknown>),
@@ -118,6 +119,7 @@ const make = Effect.gen(function* () {
     credential: CursorCredentialSource,
     credentialKey: string,
     retentionStartMs: number,
+    pruneBeforeMs: number,
   ) {
     const nowMs = yield* Clock.currentTimeMillis;
     let checkedAccount = false;
@@ -165,6 +167,7 @@ const make = Effect.gen(function* () {
         result.records,
         nowMs,
         retentionStartMs,
+        pruneBeforeMs,
       );
       caches.set(credentialKey, merged.cache);
       failures.delete(credentialKey);
@@ -184,6 +187,7 @@ const make = Effect.gen(function* () {
     credential: CursorCredentialSource,
     credentialKey: string,
     retentionStartMs: number,
+    pruneBeforeMs: number,
   ) =>
     // Enroll and fork atomically so interruption cannot strand a registered refresh.
     Effect.uninterruptible(
@@ -193,7 +197,7 @@ const make = Effect.gen(function* () {
         const done = Deferred.makeUnsafe<void>();
         refreshes.set(credentialKey, done);
         // Detached: a departing client must not cancel a fetch later reads reuse.
-        yield* refreshAccount(credential, credentialKey, retentionStartMs).pipe(
+        yield* refreshAccount(credential, credentialKey, retentionStartMs, pruneBeforeMs).pipe(
           Effect.catchCause(() =>
             Clock.currentTimeMillis.pipe(
               Effect.map((atMs) =>
@@ -217,6 +221,7 @@ const make = Effect.gen(function* () {
     credential: CursorCredentialSource,
     windowStartMs: number,
     retentionStartMs: number,
+    pruneBeforeMs: number,
     awaitRefresh: boolean,
   ) {
     yield* ensureLoaded;
@@ -228,14 +233,24 @@ const make = Effect.gen(function* () {
       (recentFailure === undefined || nowMs - recentFailure.atMs >= CURSOR_ACCOUNT_TTL_MS) &&
       !isCursorCacheFresh(caches.get(credentialKey), nowMs, retentionStartMs)
     ) {
-      const refresh = yield* startRefresh(credential, credentialKey, retentionStartMs);
+      const refresh = yield* startRefresh(
+        credential,
+        credentialKey,
+        retentionStartMs,
+        pruneBeforeMs,
+      );
       if (awaitRefresh) {
         yield* Deferred.await(refresh);
         if (
           !failures.has(credentialKey) &&
           !isCursorCacheFresh(caches.get(credentialKey), nowMs, retentionStartMs)
         ) {
-          const retry = yield* startRefresh(credential, credentialKey, retentionStartMs);
+          const retry = yield* startRefresh(
+            credential,
+            credentialKey,
+            retentionStartMs,
+            pruneBeforeMs,
+          );
           yield* Deferred.await(retry);
         }
       } else refreshing = true;
@@ -291,6 +306,7 @@ const make = Effect.gen(function* () {
               { kind: "apiKey", apiKey },
               windowStartMs,
               Math.max(retentionCutoffMs, CURSOR_HISTORY_START_MS),
+              retentionCutoffMs,
               awaitRefresh,
             ),
           { concurrency: 2 },

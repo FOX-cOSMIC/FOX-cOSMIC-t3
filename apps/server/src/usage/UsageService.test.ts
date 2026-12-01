@@ -349,8 +349,7 @@ function totalOutputTokens(summary: { buckets: readonly { totals: { outputTokens
 
 const CURSOR_NOW = Date.parse("2026-08-02T12:00:00Z");
 const HOUR_MS = 60 * 60 * 1000;
-/** Cursor usage reads never start before this, whatever the retention. */
-const CURSOR_HISTORY_START_MS = Date.UTC(2023, 0, 1);
+const { CURSOR_HISTORY_START_MS } = CursorUsageAccounts;
 
 function makeFakeCursor() {
   const state = {
@@ -2149,110 +2148,149 @@ describe("UsageService", () => {
     }),
   );
 
-  it.effect("loads Cursor history that cannot be read in one request within the deadline", () =>
-    Effect.gen(function* () {
-      const { settings, home } = yield* setup;
-      yield* TestClock.setTime(CURSOR_NOW);
-      const cursor = makeFakeCursor();
-      cursor.state.events = [
-        { timestampMs: CURSOR_NOW - 40 * HOUR_MS, outputTokens: 7 },
-        { timestampMs: CURSOR_NOW - 3 * HOUR_MS, outputTokens: 5 },
-      ];
-      // A large account: a window wider than half a day has too many pages for the read deadlines.
-      const read: CursorAccountReader.CursorAccountReader["Service"]["read"] = (
-        credential,
-        sinceMs,
-        untilMs,
-      ) =>
-        untilMs - sinceMs > 12 * HOUR_MS
-          ? Effect.succeed({
-              accountKey: cursor.state.accountKey,
-              records: [],
-              missing: false,
-              error: "Cursor account usage could not be read.",
-            })
-          : cursor.read(credential, sinceMs, untilMs);
-      yield* Effect.gen(function* () {
-        const service = yield* makeWithCursor(read);
-        let summary = yield* service.readSummary({ ...WINDOW, awaitRefresh: true });
-        for (let attempt = 1; attempt < 10 && totalOutputTokens(summary) < 12; attempt++) {
-          yield* TestClock.adjust("2 minutes");
-          summary = yield* service.readSummary({ ...WINDOW, awaitRefresh: true });
-        }
-        assert.strictEqual(totalOutputTokens(summary), 12);
+  // local: also under the fork's default ("unlimited"), which from the 2023 floor needs about
+  // 12 one-minute retries to narrow the first read, against 8 from upstream's 92 days.
+  it.effect.each([
+    { label: "92 days", retention: 92 as const, attempts: 10 },
+    { label: "unlimited", retention: "unlimited" as const, attempts: 15 },
+  ])(
+    "loads Cursor history that cannot be read in one request within the deadline ($label)",
+    ({ retention, attempts }) =>
+      Effect.gen(function* () {
+        const { settings, home } = yield* setup;
+        yield* TestClock.setTime(CURSOR_NOW);
+        const cursor = makeFakeCursor();
+        cursor.state.events = [
+          { timestampMs: CURSOR_NOW - 40 * HOUR_MS, outputTokens: 7 },
+          { timestampMs: CURSOR_NOW - 3 * HOUR_MS, outputTokens: 5 },
+        ];
+        // A large account: a window wider than half a day has too many pages for the read deadlines.
+        const read: CursorAccountReader.CursorAccountReader["Service"]["read"] = (
+          credential,
+          sinceMs,
+          untilMs,
+        ) =>
+          untilMs - sinceMs > 12 * HOUR_MS
+            ? Effect.succeed({
+                accountKey: cursor.state.accountKey,
+                records: [],
+                missing: false,
+                error: "Cursor account usage could not be read.",
+              })
+            : cursor.read(credential, sinceMs, untilMs);
+        yield* Effect.gen(function* () {
+          const service = yield* makeWithCursor(read);
+          let summary = yield* service.readSummary({ ...WINDOW, awaitRefresh: true });
+          for (let attempt = 1; attempt < attempts && totalOutputTokens(summary) < 12; attempt++) {
+            yield* TestClock.adjust("2 minutes");
+            summary = yield* service.readSummary({ ...WINDOW, awaitRefresh: true });
+          }
+          assert.strictEqual(totalOutputTokens(summary), 12);
 
-        // Failed reads during an outage narrow the span; it widens back once reads work again.
-        cursor.state.error = "Cursor account usage could not be read.";
-        for (let attempt = 0; attempt < 20; attempt++) {
-          yield* TestClock.adjust("2 minutes");
-          yield* service.readSummary({ ...WINDOW, awaitRefresh: true });
-        }
-        cursor.state.error = null;
-        yield* TestClock.adjust("10 hours");
-        cursor.state.events.push({ timestampMs: CURSOR_NOW + 10 * HOUR_MS, outputTokens: 3 });
-        const callsBeforeRecovery = cursor.state.calls.length;
-        summary = yield* service.readSummary({ ...WINDOW, awaitRefresh: true });
-        assert.strictEqual(totalOutputTokens(summary), 15);
-        assert.isBelow(cursor.state.calls.length - callsBeforeRecovery, 20);
-      }).pipe(
-        Effect.provide(
-          layerService({
-            prefix: "usage-service-cursor-large-account",
-            home,
-            // local: upstream's 92 days. From the 2023 floor, narrowing takes more one-minute retries than this test allows.
-            settings: {
-              ...withDefaultInstances(settings, "cursor"),
-              usageHistoryRetentionDays: 92,
-            },
-            platform: "darwin",
-            environment: {},
-            secretStore: {
-              get: () =>
-                Effect.succeedSome(
-                  new TextEncoder().encode(
-                    encodeUnknownJsonString({
-                      version: 1,
-                      backendUrl: "https://api2.cursor.sh",
-                      apiKey: "large-account-key",
-                      createdAtMs: 0,
-                    }),
+          // Failed reads during an outage narrow the span; it widens back once reads work again.
+          cursor.state.error = "Cursor account usage could not be read.";
+          for (let attempt = 0; attempt < 20; attempt++) {
+            yield* TestClock.adjust("2 minutes");
+            yield* service.readSummary({ ...WINDOW, awaitRefresh: true });
+          }
+          cursor.state.error = null;
+          yield* TestClock.adjust("10 hours");
+          cursor.state.events.push({ timestampMs: CURSOR_NOW + 10 * HOUR_MS, outputTokens: 3 });
+          const callsBeforeRecovery = cursor.state.calls.length;
+          summary = yield* service.readSummary({ ...WINDOW, awaitRefresh: true });
+          assert.strictEqual(totalOutputTokens(summary), 15);
+          assert.isBelow(cursor.state.calls.length - callsBeforeRecovery, 20);
+        }).pipe(
+          Effect.provide(
+            layerService({
+              prefix: "usage-service-cursor-large-account",
+              home,
+              settings: {
+                ...withDefaultInstances(settings, "cursor"),
+                usageHistoryRetentionDays: retention,
+              },
+              platform: "darwin",
+              environment: {},
+              secretStore: {
+                get: () =>
+                  Effect.succeedSome(
+                    new TextEncoder().encode(
+                      encodeUnknownJsonString({
+                        version: 1,
+                        backendUrl: "https://api2.cursor.sh",
+                        apiKey: "large-account-key",
+                        createdAtMs: 0,
+                      }),
+                    ),
                   ),
-                ),
-            },
-          }),
-        ),
-      );
-    }),
+              },
+            }),
+          ),
+        );
+      }),
   );
 
-  it.effect("never reads Cursor history from before 2023 when usage is kept for good", () =>
-    Effect.gen(function* () {
-      const { settings, home } = yield* setup;
-      yield* TestClock.setTime(CURSOR_NOW);
-      const cursor = makeFakeCursor();
-      cursor.state.events = [{ timestampMs: CURSOR_NOW - 3 * HOUR_MS, outputTokens: 5 }];
-      const summary = yield* Effect.gen(function* () {
-        const service = yield* makeWithCursor(cursor.read);
-        return yield* service.readSummary({ ...WINDOW, awaitRefresh: true });
-      }).pipe(
-        Effect.provide(
-          layerService({
-            prefix: "usage-service-cursor-history-floor",
-            home,
-            settings: withDefaultInstances(
-              { ...settings, usageHistoryRetentionDays: "unlimited" as const },
-              "cursor",
-            ),
-            platform: "darwin",
-            environment: { CURSOR_API_KEY: "floor-key" },
-          }),
-        ),
-      );
-      assert.strictEqual(totalOutputTokens(summary), 5);
-      assert.isAbove(cursor.state.calls.length, 0);
-      for (const call of cursor.state.calls)
-        assert.isAtLeast(call.sinceMs, CURSOR_HISTORY_START_MS);
-    }),
+  // local: a cache saved by a build without the floor keeps its pre-2023 records.
+  it.effect(
+    "keeps saved Cursor records from before the read floor when usage is kept for good",
+    () =>
+      Effect.gen(function* () {
+        const { settings, home } = yield* setup;
+        yield* TestClock.setTime(CURSOR_NOW);
+        const oldMs = Date.UTC(2022, 11, 15);
+        const cursor = makeFakeCursor();
+        cursor.state.events = [{ timestampMs: CURSOR_NOW - HOUR_MS, outputTokens: 5 }];
+        const cachePath = yield* Effect.gen(function* () {
+          const { stateDir } = yield* ServerConfig.ServerConfig;
+          const cachePath = NodePath.join(stateDir, "usage-cursor-account-cache-v2.json");
+          const digest = yield* Effect.promise(() =>
+            globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode("upgrade-key")),
+          );
+          const credentialKey = `api-key:${Buffer.from(digest).toString("hex")}`;
+          yield* Effect.promise(async () => {
+            await NodeFSP.mkdir(stateDir, { recursive: true });
+            await NodeFSP.writeFile(
+              cachePath,
+              encodeUnknownJsonString({
+                version: 2,
+                strings: ["claude-fable-5", "conversation-1"],
+                accounts: {
+                  [credentialKey]: {
+                    accountKey: cursor.state.accountKey,
+                    sinceMs: 0,
+                    untilMs: CURSOR_NOW - 2 * HOUR_MS,
+                    fetchedAtMs: CURSOR_NOW - 2 * HOUR_MS,
+                    records: [[oldMs, 0, 1, 0, 0, 0, 4, null, "cursor-account:old"]],
+                  },
+                },
+              }),
+            );
+          });
+          const service = yield* makeWithCursor(cursor.read);
+          const summary = yield* service.readSummary({ ...WINDOW, awaitRefresh: true });
+          assert.strictEqual(totalOutputTokens(summary), 5);
+          yield* service.awaitPersisted;
+          return cachePath;
+        }).pipe(
+          Effect.provide(
+            layerService({
+              prefix: "usage-service-cursor-floor-upgrade",
+              home,
+              settings: withDefaultInstances(
+                { ...settings, usageHistoryRetentionDays: "unlimited" as const },
+                "cursor",
+              ),
+              platform: "darwin",
+              environment: { CURSOR_API_KEY: "upgrade-key" },
+            }),
+          ),
+        );
+        assert.isAbove(cursor.state.calls.length, 0);
+        for (const call of cursor.state.calls)
+          assert.isAtLeast(call.sinceMs, CURSOR_HISTORY_START_MS);
+        const saved = yield* Effect.promise(() => NodeFSP.readFile(cachePath, "utf8"));
+        assert.include(saved, String(oldMs));
+      }),
   );
 
   it.effect("keeps a new Cursor key's refresh visible beside a failing key", () =>
