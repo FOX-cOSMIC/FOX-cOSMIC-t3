@@ -86,6 +86,8 @@ describe("cursorAccountCache", () => {
     assert.isFalse(merged.changed);
     assert.deepStrictEqual(merged.cache.records, [record(DAY_MS), record(10 * DAY_MS)]);
     assert.isTrue(isCursorCacheFresh(merged.cache, 11 * DAY_MS, floorMs));
+    // An older build without the floor reads the cache too: its coverage start stays where it was.
+    assert.strictEqual(merged.cache.sinceMs, 0);
     const pruned = mergeCursorFetch(
       cache,
       "a",
@@ -96,5 +98,6 @@ describe("cursorAccountCache", () => {
       floorMs,
     );
     assert.deepStrictEqual(pruned.cache.records, [record(10 * DAY_MS)]);
+    assert.strictEqual(pruned.cache.sinceMs, floorMs);
   });
 });
