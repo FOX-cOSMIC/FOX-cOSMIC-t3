@@ -31,6 +31,12 @@ import * as CursorAccountReader from "./CursorAccountReader.ts";
 import { readStoredCursorApiKey } from "./credentialStore.ts";
 
 const CURSOR_ACCOUNT_READ_ERROR = "Cursor account usage could not be read.";
+/**
+ * Cursor keeps no usage history from before 2023, so reads never start earlier. Without this floor,
+ * unlimited retention asks for history back to 1970, which a large account splits into endless
+ * half-day reads.
+ */
+const CURSOR_HISTORY_START_MS = Date.UTC(2023, 0, 1);
 
 const decodeCacheFile = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Unknown as unknown as Schema.Codec<unknown>),
@@ -284,7 +290,7 @@ const make = Effect.gen(function* () {
             accountSource(
               { kind: "apiKey", apiKey },
               windowStartMs,
-              retentionCutoffMs,
+              Math.max(retentionCutoffMs, CURSOR_HISTORY_START_MS),
               awaitRefresh,
             ),
           { concurrency: 2 },
