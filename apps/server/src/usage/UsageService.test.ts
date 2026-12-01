@@ -2285,11 +2285,23 @@ describe("UsageService", () => {
             }),
           ),
         );
+        // The seeded cache is already complete, so only a top-up read runs; the "propagates the
+        // cutoff" cases check the read floor itself.
         assert.isAbove(cursor.state.calls.length, 0);
-        for (const call of cursor.state.calls)
-          assert.isAtLeast(call.sinceMs, CURSOR_HISTORY_START_MS);
-        const saved = yield* Effect.promise(() => NodeFSP.readFile(cachePath, "utf8"));
-        assert.include(saved, String(oldMs));
+        const saved = decodeUnknownJsonString(
+          yield* Effect.promise(() => NodeFSP.readFile(cachePath, "utf8")),
+        ) as {
+          accounts: Record<string, { sinceMs: number; records: (readonly unknown[])[] }>;
+        };
+        const accounts = Object.values(saved.accounts);
+        assert.strictEqual(accounts.length, 1);
+        // The refresh rewrote the file: both records, and the coverage start a build without the
+        // floor expects.
+        assert.deepStrictEqual(
+          accounts[0]?.records.map((row) => row[0]),
+          [oldMs, CURSOR_NOW - HOUR_MS],
+        );
+        assert.strictEqual(accounts[0]?.sinceMs, 0);
       }),
   );
 
