@@ -2199,7 +2199,11 @@ describe("UsageService", () => {
           layerService({
             prefix: "usage-service-cursor-large-account",
             home,
-            settings: withDefaultInstances(settings, "cursor"),
+            // local: upstream's 92 days. From the 2023 floor, narrowing takes more one-minute retries than this test allows.
+            settings: {
+              ...withDefaultInstances(settings, "cursor"),
+              usageHistoryRetentionDays: 92,
+            },
             platform: "darwin",
             environment: {},
             secretStore: {
