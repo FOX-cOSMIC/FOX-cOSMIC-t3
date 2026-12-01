@@ -68,6 +68,8 @@ export function mergeCursorFetch(
   fetched: readonly UsageRecord[],
   nowMs: number,
   retentionStartMs: number,
+  // local: records older than this are dropped; the read floor alone never deletes saved usage.
+  pruneBeforeMs = retentionStartMs,
 ) {
   const inRange = (record: UsageRecord) =>
     record.timestampMs >= range.sinceMs && record.timestampMs <= range.untilMs;
@@ -82,7 +84,7 @@ export function mergeCursorFetch(
   let pruned = false;
   for (const record of previous) {
     if (inRange(record)) replacedKeys.add(record.dedupeKey);
-    else if (record.timestampMs < retentionStartMs) pruned = true;
+    else if (record.timestampMs < pruneBeforeMs) pruned = true;
   }
   const changed =
     base === undefined ||
@@ -93,7 +95,7 @@ export function mergeCursorFetch(
   let records = previous;
   if (changed) {
     const kept = previous.filter(
-      (record) => !inRange(record) && record.timestampMs >= retentionStartMs,
+      (record) => !inRange(record) && record.timestampMs >= pruneBeforeMs,
     );
     records = older ? added.concat(kept) : kept.concat(added);
   }
