@@ -103,7 +103,8 @@ export function mergeCursorFetch(
     changed,
     cache: {
       accountKey,
-      sinceMs: Math.max(retentionStartMs, Math.min(base?.sinceMs ?? range.sinceMs, range.sinceMs)),
+      // local: clamp by the prune cutoff, so a build without the read floor sees saved coverage intact.
+      sinceMs: Math.max(pruneBeforeMs, Math.min(base?.sinceMs ?? range.sinceMs, range.sinceMs)),
       untilMs: older ? base.untilMs : range.untilMs,
       fetchedAtMs: nowMs,
       records,
