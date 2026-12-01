@@ -99,6 +99,12 @@ export function mergeCursorFetch(
     );
     records = older ? added.concat(kept) : kept.concat(added);
   }
+  // local: a saved cache that ends before this read still holds retained usage; keep it below the read.
+  if (base === undefined && cache !== undefined && cache.untilMs < range.sinceMs) {
+    records = cache.records
+      .filter((record) => record.timestampMs >= pruneBeforeMs && record.timestampMs < range.sinceMs)
+      .concat(added);
+  }
   return {
     changed,
     cache: {
