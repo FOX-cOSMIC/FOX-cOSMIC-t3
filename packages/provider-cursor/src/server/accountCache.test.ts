@@ -100,4 +100,39 @@ describe("cursorAccountCache", () => {
     assert.deepStrictEqual(pruned.cache.records, [record(10 * DAY_MS)]);
     assert.strictEqual(pruned.cache.sinceMs, floorMs);
   });
+
+  // local: a saved cache that ends before the read floor keeps its retained records.
+  it("keeps retained records of a saved cache that ends before the first read", () => {
+    const cache = {
+      accountKey: "a",
+      sinceMs: 0,
+      untilMs: DAY_MS,
+      fetchedAtMs: DAY_MS,
+      records: [record(DAY_MS / 2)],
+    };
+    const floorMs = 2 * DAY_MS;
+    const range = cursorFetchRange(cache, floorMs, 11 * DAY_MS);
+    assert.deepStrictEqual(range, { sinceMs: floorMs, untilMs: 11 * DAY_MS });
+    const merged = mergeCursorFetch(
+      cache,
+      "a",
+      range,
+      [record(10 * DAY_MS)],
+      11 * DAY_MS,
+      floorMs,
+      0,
+    );
+    assert.deepStrictEqual(merged.cache.records, [record(DAY_MS / 2), record(10 * DAY_MS)]);
+    // Coverage starts at the read: the gap up to the floor was never read.
+    assert.strictEqual(merged.cache.sinceMs, floorMs);
+    const upstream = mergeCursorFetch(
+      cache,
+      "a",
+      range,
+      [record(10 * DAY_MS)],
+      11 * DAY_MS,
+      floorMs,
+    );
+    assert.deepStrictEqual(upstream.cache.records, [record(10 * DAY_MS)]);
+  });
 });
