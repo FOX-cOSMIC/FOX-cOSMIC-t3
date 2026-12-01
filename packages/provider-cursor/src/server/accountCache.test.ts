@@ -63,4 +63,38 @@ describe("cursorAccountCache", () => {
       untilMs: nowMs + DAY_MS,
     });
   });
+
+  it("keeps saved records older than the read floor when only retention may prune", () => {
+    const cache = {
+      accountKey: "a",
+      sinceMs: 0,
+      untilMs: 10 * DAY_MS,
+      fetchedAtMs: 10 * DAY_MS,
+      records: [record(DAY_MS), record(10 * DAY_MS)],
+    };
+    const floorMs = 2 * DAY_MS;
+    const range = cursorFetchRange(cache, floorMs, 11 * DAY_MS);
+    const merged = mergeCursorFetch(
+      cache,
+      "a",
+      range,
+      [record(10 * DAY_MS)],
+      11 * DAY_MS,
+      floorMs,
+      0,
+    );
+    assert.isFalse(merged.changed);
+    assert.deepStrictEqual(merged.cache.records, [record(DAY_MS), record(10 * DAY_MS)]);
+    assert.isTrue(isCursorCacheFresh(merged.cache, 11 * DAY_MS, floorMs));
+    const pruned = mergeCursorFetch(
+      cache,
+      "a",
+      range,
+      [record(10 * DAY_MS)],
+      11 * DAY_MS,
+      floorMs,
+      floorMs,
+    );
+    assert.deepStrictEqual(pruned.cache.records, [record(10 * DAY_MS)]);
+  });
 });

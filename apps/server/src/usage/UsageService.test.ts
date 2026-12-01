@@ -335,8 +335,7 @@ function totalOutputTokens(summary: { buckets: readonly { totals: { outputTokens
 
 const CURSOR_NOW = Date.parse("2026-08-02T12:00:00Z");
 const HOUR_MS = 60 * 60 * 1000;
-/** Cursor usage reads never start before this, whatever the retention. */
-const CURSOR_HISTORY_START_MS = Date.UTC(2023, 0, 1);
+const { CURSOR_HISTORY_START_MS } = CursorUsageAccounts;
 
 function makeFakeCursor() {
   const state = {
@@ -1288,34 +1287,66 @@ describe("UsageService", () => {
       }),
   );
 
-  it.effect("never reads Cursor history from before 2023 when usage is kept for good", () =>
-    Effect.gen(function* () {
-      const { settings, home } = yield* setup;
-      yield* TestClock.setTime(CURSOR_NOW);
-      const cursor = makeFakeCursor();
-      cursor.state.events = [{ timestampMs: CURSOR_NOW - 3 * HOUR_MS, outputTokens: 5 }];
-      const summary = yield* Effect.gen(function* () {
-        const service = yield* makeWithCursor(cursor.read);
-        return yield* service.readSummary({ ...WINDOW, awaitRefresh: true });
-      }).pipe(
-        Effect.provide(
-          layerService({
-            prefix: "usage-service-cursor-history-floor",
-            home,
-            settings: withDefaultInstances(
-              { ...settings, usageHistoryRetentionDays: "unlimited" as const },
-              "cursor",
-            ),
-            platform: "darwin",
-            environment: { CURSOR_API_KEY: "floor-key" },
-          }),
-        ),
-      );
-      assert.strictEqual(totalOutputTokens(summary), 5);
-      assert.isAbove(cursor.state.calls.length, 0);
-      for (const call of cursor.state.calls)
-        assert.isAtLeast(call.sinceMs, CURSOR_HISTORY_START_MS);
-    }),
+  it.effect(
+    "keeps saved Cursor records from before the read floor when usage is kept for good",
+    () =>
+      Effect.gen(function* () {
+        const { settings, home } = yield* setup;
+        yield* TestClock.setTime(CURSOR_NOW);
+        const oldMs = Date.UTC(2022, 11, 15);
+        const cursor = makeFakeCursor();
+        cursor.state.events = [{ timestampMs: CURSOR_NOW - HOUR_MS, outputTokens: 5 }];
+        const cachePath = yield* Effect.gen(function* () {
+          const { stateDir } = yield* ServerConfig.ServerConfig;
+          const cachePath = NodePath.join(stateDir, "usage-cursor-account-cache-v2.json");
+          const digest = yield* Effect.promise(() =>
+            globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode("upgrade-key")),
+          );
+          const credentialKey = `api-key:${Buffer.from(digest).toString("hex")}`;
+          yield* Effect.promise(async () => {
+            await NodeFSP.mkdir(stateDir, { recursive: true });
+            await NodeFSP.writeFile(
+              cachePath,
+              encodeUnknownJsonString({
+                version: 2,
+                strings: ["claude-fable-5", "conversation-1"],
+                accounts: {
+                  [credentialKey]: {
+                    accountKey: cursor.state.accountKey,
+                    sinceMs: 0,
+                    untilMs: CURSOR_NOW - 2 * HOUR_MS,
+                    fetchedAtMs: CURSOR_NOW - 2 * HOUR_MS,
+                    records: [[oldMs, 0, 1, 0, 0, 0, 4, null, "cursor-account:old"]],
+                  },
+                },
+              }),
+            );
+          });
+          const service = yield* makeWithCursor(cursor.read);
+          const summary = yield* service.readSummary({ ...WINDOW, awaitRefresh: true });
+          assert.strictEqual(totalOutputTokens(summary), 5);
+          yield* service.awaitPersisted;
+          return cachePath;
+        }).pipe(
+          Effect.provide(
+            layerService({
+              prefix: "usage-service-cursor-floor-upgrade",
+              home,
+              settings: withDefaultInstances(
+                { ...settings, usageHistoryRetentionDays: "unlimited" as const },
+                "cursor",
+              ),
+              platform: "darwin",
+              environment: { CURSOR_API_KEY: "upgrade-key" },
+            }),
+          ),
+        );
+        assert.isAbove(cursor.state.calls.length, 0);
+        for (const call of cursor.state.calls)
+          assert.isAtLeast(call.sinceMs, CURSOR_HISTORY_START_MS);
+        const saved = yield* Effect.promise(() => NodeFSP.readFile(cachePath, "utf8"));
+        assert.include(saved, String(oldMs));
+      }),
   );
 
   it.effect("reads the Cursor account of an API key or T3 sign-in instead of a CLI login", () =>
