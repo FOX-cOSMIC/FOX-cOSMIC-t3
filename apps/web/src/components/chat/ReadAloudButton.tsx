@@ -65,7 +65,7 @@ export function ReadAloudButton(props: {
           <Button
             size="icon-xs"
             variant="ghost-muted"
-            aria-label={gt("Stop reading aloud")}
+            aria-label={gt`Stop reading aloud`}
             onClick={readAloudPlayback.stop}
           >
             <SquareIcon className="size-3" />
@@ -76,7 +76,7 @@ export function ReadAloudButton(props: {
           size="xs"
           variant="ghost-muted"
           disabled={!allowed}
-          aria-label={gt("Read aloud")}
+          aria-label={gt`Read aloud`}
           onClick={start}
         >
           <Volume2Icon className="size-3" />
