@@ -58,10 +58,10 @@ export function ReadAloudButton(props: {
             <Action
               label={
                 state.phase === "loading"
-                  ? gt("Generating voice…")
+                  ? gt`Generating voice…`
                   : state.phase === "playing"
-                    ? gt("Pause voice")
-                    : gt("Play voice")
+                    ? gt`Pause voice`
+                    : gt`Play voice`
               }
               disabled={state.phase === "loading"}
               onPress={() =>
@@ -70,12 +70,12 @@ export function ReadAloudButton(props: {
                   : void readAloudPlayback.resume()
               }
             />
-            <Action label={gt("Stop voice")} onPress={readAloudPlayback.stop} />
+            <Action label={gt`Stop voice`} onPress={readAloudPlayback.stop} />
           </>
         ) : (
           <>
-            <Action label={gt("Read English")} disabled={!allowed} onPress={() => start("en")} />
-            <Action label={gt("Read German")} disabled={!allowed} onPress={() => start("de")} />
+            <Action label={gt`Read English`} disabled={!allowed} onPress={() => start("en")} />
+            <Action label={gt`Read German`} disabled={!allowed} onPress={() => start("de")} />
           </>
         )}
       </View>
