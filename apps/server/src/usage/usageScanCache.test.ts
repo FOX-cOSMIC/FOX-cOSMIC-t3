@@ -327,7 +327,6 @@ describe("scan cache round trip", () => {
     });
   });
 
-
   it("restores the one-hour share of Claude cache writes", () => {
     const original = cacheWith([["/claude.jsonl", 100, [record({ cacheCreation1hTokens: 4 })]]]);
 

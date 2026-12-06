@@ -2,7 +2,12 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { UsageSource } from "@t3tools/contracts";
 
-import { makeWindow, USAGE_ALL_TIME_SINCE_DAY, usageSinceDay, usageSourceMessages } from "./usageFormat.ts";
+import {
+  makeWindow,
+  USAGE_ALL_TIME_SINCE_DAY,
+  usageSinceDay,
+  usageSourceMessages,
+} from "./usageFormat.ts";
 
 function malformedSource(count: number, overrides: Partial<UsageSource> = {}): UsageSource {
   return {
