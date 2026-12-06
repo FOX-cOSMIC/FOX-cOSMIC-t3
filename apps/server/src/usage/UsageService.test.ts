@@ -1235,7 +1235,6 @@ describe("UsageService", () => {
     }),
   );
 
-
   it("starts Cursor reads no earlier than 2023-01-01", () => {
     assert.strictEqual(CURSOR_HISTORY_START_MS, Date.UTC(2023, 0, 1));
   });
