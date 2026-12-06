@@ -96,6 +96,10 @@ function setup(
   mocks.rows = rows;
 }
 
+const RELEASE_NOTES: DesktopUpdateState["releaseNotes"] = [
+  { version: "0.0.50-nightly.2", items: ["Faster sidebar."], totalItems: 1 },
+];
+
 const releaseNotes = () => document.querySelector('[aria-label="Update release notes"]');
 
 describe("SidebarUpdatePill release notes on click", () => {
