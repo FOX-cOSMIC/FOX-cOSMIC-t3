@@ -693,8 +693,8 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ).pipe(Effect.provideService(HostProcess.Platform, "linux")),
   );
 
-  // The dictation runtime adds 13 native libraries. With read aloud, the Windows payload was
-  // 105 files on 2026-11-23. The default limit has to accept a payload that size.
+  // Upstream's read aloud grew the server's start-up cache, and the Windows payload reached
+  // 141 files on 2026-12-08. The default limit has to accept a payload that size.
   it.effect("accepts a Windows payload of the size the voice build produces", () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -710,13 +710,13 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         const before = yield* validate;
         const runtimeDir = path.join(fixture.packagedAppDir, "resources", "dictation-runtime");
         yield* fs.makeDirectory(runtimeDir, { recursive: true });
-        for (let index = before.fileCount; index < 105; index++) {
+        for (let index = before.fileCount; index < 141; index++) {
           yield* fs.writeFileString(path.join(runtimeDir, `variant-${index}.bin`), "variant");
         }
 
         const result = yield* validate;
 
-        assert.equal(result.fileCount, 105);
+        assert.equal(result.fileCount, 141);
       }),
     ).pipe(Effect.provideService(HostProcess.Platform, "linux")),
   );
