@@ -708,10 +708,10 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
         });
         const before = yield* validate;
-        const runtimeDir = path.join(fixture.packagedAppDir, "resources", "dictation-runtime");
+        const runtimeDir = path.join(fixture.packagedAppDir, "resources", "server-compile-cache");
         yield* fs.makeDirectory(runtimeDir, { recursive: true });
         for (let index = before.fileCount; index < 141; index++) {
-          yield* fs.writeFileString(path.join(runtimeDir, `variant-${index}.bin`), "variant");
+          yield* fs.writeFileString(path.join(runtimeDir, `entry-${index}`), "cache");
         }
 
         const result = yield* validate;
