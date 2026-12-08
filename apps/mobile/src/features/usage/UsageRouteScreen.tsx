@@ -97,7 +97,7 @@ const WINDOW_OPTIONS = [
   },
   {
     value: "all",
-    label: msg("All", { $context: "short label for every saved day" }),
+    label: msg("All"),
     accessibilityLabel: msg("All time"),
   },
 ] as const;
