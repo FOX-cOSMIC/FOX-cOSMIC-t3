@@ -1064,9 +1064,9 @@ export function resolveWindowsServerAsarIgnoreGlobs(arch: typeof BuildArch.Type)
   ];
 }
 
-// Keeps Windows update installs fast. The dictation runtime's 13 native libraries and read aloud
-// brought the payload to 105 files on 2026-11-23, so the limit leaves room for a few more.
-export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 115;
+// Keeps Windows update installs fast. Upstream's read aloud grew the server's start-up cache and
+// brought the payload to 141 files on 2026-12-08, so the limit leaves room for a few more.
+export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 155;
 export const WINDOWS_SERVER_RESOURCE_SOURCE_DIR = "apps/desktop/prod-resources/windows-server";
 export const WINDOWS_SERVER_EXTRA_RESOURCES = [
   {
