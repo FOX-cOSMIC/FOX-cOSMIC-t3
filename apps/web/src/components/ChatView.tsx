@@ -2848,14 +2848,14 @@ export default function ChatView(props: ChatViewProps) {
   const compactDisabled = compactThreadUnavailable || isWorking || missingWorkspace !== null;
   const compactDisabledReason = compactDisabled
     ? !canOperateThread
-      ? gt("This connection cannot change threads.")
+      ? gt`This connection cannot change threads.`
       : !activeProject
-        ? gt("Choose a project before compacting")
+        ? gt`Choose a project before compacting`
         : !manualCompactionProviderAvailable
-          ? gt("Compaction is unavailable for this provider")
+          ? gt`Compaction is unavailable for this provider`
           : missingWorkspace !== null
-            ? gt("Workspace folder missing")
-            : gt("Compacting is unavailable right now")
+            ? gt`Workspace folder missing`
+            : gt`Compacting is unavailable right now`
     : null;
   const freshSessionAvailable =
     activeMessageCount > 0 && serverConfig?.environment.capabilities.freshContext === true;
