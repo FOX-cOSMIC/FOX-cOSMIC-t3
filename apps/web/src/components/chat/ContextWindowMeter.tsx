@@ -2,6 +2,7 @@ import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/contex
 import { T, useGT, useLocale, useMessages } from "gt-react";
 import { Minimize2Icon } from "lucide-react";
 
+import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "~/lib/contextWindow";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -27,6 +28,7 @@ export function ContextWindowMeter(props: {
   const gt = useGT();
   const m = useMessages();
   const locale = useLocale();
+  const formattingLocale = useFormattingLocale();
   const usedPercentage = formatContextWindowPercentage(usage.usedPercentage);
   const normalizedPercentage = Math.max(0, Math.min(100, usage.usedPercentage ?? 0));
   const dashOffset = RING_CIRCUMFERENCE * (1 - normalizedPercentage / 100);
@@ -36,7 +38,7 @@ export function ContextWindowMeter(props: {
   const usageColor = isOverloaded
     ? "var(--color-error)"
     : "color-mix(in oklab, var(--color-muted-foreground) 72%, transparent)";
-  const usedTokens = formatContextWindowTokens(usage.usedTokens);
+  const usedTokens = formatContextWindowTokens(usage.usedTokens, formattingLocale);
 
   return (
     <Popover>
@@ -106,7 +108,8 @@ export function ContextWindowMeter(props: {
                 <span>{usedPercentage}</span>
                 <span className="mx-1">·</span>
                 <span>
-                  {usedTokens}/{formatContextWindowTokens(usage.maxTokens ?? null)}
+                  {usedTokens}/
+                  {formatContextWindowTokens(usage.maxTokens ?? null, formattingLocale)}
                 </span>
               </div>
             ) : (
@@ -134,7 +137,7 @@ export function ContextWindowMeter(props: {
                 <T>Total processed</T>
               </span>
               <span className="font-medium tabular-nums text-secondary-label">
-                {formatContextWindowTokens(totalProcessedTokens)}
+                {formatContextWindowTokens(totalProcessedTokens, formattingLocale)}
               </span>
             </div>
           ) : null}
