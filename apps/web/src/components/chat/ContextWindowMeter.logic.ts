@@ -33,7 +33,7 @@ export function formatContextWindowMeterCompactionMessage(
     return formatContextWindowCompactionMessage(autoCompactThreshold, resolve, locale);
   }
   return resolve(
-    msg("Context for {model} compacts automatically when needed.", { model: modelDisplayName }),
+    msg`Context for ${{ model: modelDisplayName }} compacts automatically when needed.`,
   );
 }
 
