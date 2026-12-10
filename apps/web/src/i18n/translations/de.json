@@ -12992,5 +12992,17 @@
   "c92bbabf1eecd3d7": "Beitrittsanfragen für T3 Connect",
   "af82430ae1f4707a": "Benachrichtigen, wenn eine Maschine beitreten möchte. Wenn du die Benachrichtigung schließt oder die Anfrage ablehnst, erhältst du 24 Stunden lang keine neuen Benachrichtigungen.",
   "01a419e11bbdf6df": "Maschine hinzufügen",
-  "db97f5806fa2df30": "Gemeldeter Name"
+  "db97f5806fa2df30": "Gemeldeter Name",
+  "2b0c600a89b5727a": "Wähle ein Projekt, bevor du komprimierst",
+  "238d3300cf35c7ab": "Komprimieren ist für diesen Anbieter nicht verfügbar",
+  "d8af9ef5b1e4d98d": "Komprimieren ist gerade nicht verfügbar",
+  "9d2eace234ca45ef": ["Der Kontext für ", ["model"], " wird bei Bedarf automatisch komprimiert."],
+  "2d6b69433d8adfb7": ["Kontextfenster: ", ["percentage"], " genutzt"],
+  "4376844b31638931": ["Kontextfenster: ", ["tokens"], " Tokens genutzt"],
+  "dc603f5047028d44": "Nutzung des Kontextfensters",
+  "b732cd7f92f30f56": "Kontextfenster",
+  "20ead14b9cbf54ea": "Insgesamt verarbeitet",
+  "bb131215712faa48": "Kontext komprimieren",
+  "16d641702b7cfe51": "Nutzung: Zeitraum: Gesamter Zeitraum",
+  "3ab4f889a53e08cf": "Gesamter Zeitraum"
 }

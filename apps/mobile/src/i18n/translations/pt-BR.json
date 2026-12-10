@@ -7540,5 +7540,7 @@
   "35191466396e93e0": ["+", ["percent"], "% agora"],
   "eb1790e015a8b351": ["+", ["percent"], "% Renova em instantes"],
   "8e371011c030c973": ["+", ["percent"], "% em ", ["duration"]],
-  "69b9a667f6add019": ["Referência em ", ["source"]]
+  "69b9a667f6add019": ["Referência em ", ["source"]],
+  "cc61c0e08d01bcfe": "All",
+  "3ab4f889a53e08cf": "All time"
 }
