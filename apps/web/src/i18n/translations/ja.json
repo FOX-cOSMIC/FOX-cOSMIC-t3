@@ -22178,5 +22178,17 @@
   "ca834f7ebabb9f37": [["label"], ": ", ["accounts"], " 個のアカウントで ", ["used"], "% 使用済み"],
   "39b83a62239554fc": "使用量上限バーの方向をデフォルトにリセット",
   "1d28859f957f9a4b": "使用済み",
-  "4817dcff4ca87b3a": ["現時点で ", ["elapsed"], "% 使用済み"]
+  "4817dcff4ca87b3a": ["現時点で ", ["elapsed"], "% 使用済み"],
+  "2b0c600a89b5727a": "Choose a project before compacting",
+  "238d3300cf35c7ab": "Compaction is unavailable for this provider",
+  "d8af9ef5b1e4d98d": "Compacting is unavailable right now",
+  "9d2eace234ca45ef": ["Context for ", ["model"], " compacts automatically when needed."],
+  "2d6b69433d8adfb7": ["Context window ", ["percentage"], " used"],
+  "4376844b31638931": ["Context window ", ["tokens"], " tokens used"],
+  "dc603f5047028d44": "Context window usage",
+  "b732cd7f92f30f56": "Context Window",
+  "20ead14b9cbf54ea": "Total processed",
+  "bb131215712faa48": "Compact context",
+  "16d641702b7cfe51": "Usage: Period: All time",
+  "3ab4f889a53e08cf": "All time"
 }
