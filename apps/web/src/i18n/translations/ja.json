@@ -13012,5 +13012,17 @@
   "bd119eaca90fe559": ["サインアウトされるクライアント: ", ["clients"], "。"],
   "33a463528e3f883a": "未使用のペアリングリンクも使えなくなります。",
   "bac62ec12d456c64": "セッションごとに起動",
-  "18865b1ff5d8d40d": "オフの場合、エージェントがツールを初めて使うときに起動します。ファイルを監視するサーバーやポートを開くサーバーではオンにしてください。"
+  "18865b1ff5d8d40d": "オフの場合、エージェントがツールを初めて使うときに起動します。ファイルを監視するサーバーやポートを開くサーバーではオンにしてください。",
+  "2b0c600a89b5727a": "Choose a project before compacting",
+  "238d3300cf35c7ab": "Compaction is unavailable for this provider",
+  "d8af9ef5b1e4d98d": "Compacting is unavailable right now",
+  "9d2eace234ca45ef": ["Context for ", ["model"], " compacts automatically when needed."],
+  "2d6b69433d8adfb7": ["Context window ", ["percentage"], " used"],
+  "4376844b31638931": ["Context window ", ["tokens"], " tokens used"],
+  "dc603f5047028d44": "Context window usage",
+  "b732cd7f92f30f56": "Context Window",
+  "20ead14b9cbf54ea": "Total processed",
+  "bb131215712faa48": "Compact context",
+  "16d641702b7cfe51": "Usage: Period: All time",
+  "3ab4f889a53e08cf": "All time"
 }
