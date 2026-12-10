@@ -13184,5 +13184,17 @@
   "bd119eaca90fe559": ["Abgemeldet werden: ", ["clients"], "."],
   "33a463528e3f883a": "Auch unbenutzte Kopplungslinks funktionieren dann nicht mehr.",
   "bac62ec12d456c64": "Mit jeder Sitzung starten",
-  "18865b1ff5d8d40d": "Sonst starten Agenten ihn, sobald sie zum ersten Mal eines seiner Tools nutzen. Schalte das für Server ein, die Dateien überwachen oder einen Port öffnen."
+  "18865b1ff5d8d40d": "Sonst starten Agenten ihn, sobald sie zum ersten Mal eines seiner Tools nutzen. Schalte das für Server ein, die Dateien überwachen oder einen Port öffnen.",
+  "2b0c600a89b5727a": "Wähle ein Projekt, bevor du komprimierst",
+  "238d3300cf35c7ab": "Komprimieren ist für diesen Anbieter nicht verfügbar",
+  "d8af9ef5b1e4d98d": "Komprimieren ist gerade nicht verfügbar",
+  "9d2eace234ca45ef": ["Der Kontext für ", ["model"], " wird bei Bedarf automatisch komprimiert."],
+  "2d6b69433d8adfb7": ["Kontextfenster: ", ["percentage"], " genutzt"],
+  "4376844b31638931": ["Kontextfenster: ", ["tokens"], " Tokens genutzt"],
+  "dc603f5047028d44": "Nutzung des Kontextfensters",
+  "b732cd7f92f30f56": "Kontextfenster",
+  "20ead14b9cbf54ea": "Insgesamt verarbeitet",
+  "bb131215712faa48": "Kontext komprimieren",
+  "16d641702b7cfe51": "Nutzung: Zeitraum: Gesamter Zeitraum",
+  "3ab4f889a53e08cf": "Gesamter Zeitraum"
 }
