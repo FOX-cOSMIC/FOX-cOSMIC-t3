@@ -15994,7 +15994,16 @@
   "e05df18a60c4310e": "Gemeinsame Richtlinie",
   "1a242d5421628927": "Steuert, ob Hintergrundarbeit laufen darf, nachdem ein abonniertes Intervall ausgelöst wurde.",
   "77fdf9a4e5c0285d": "Status der Remote-Branches im Hintergrund aktualisieren.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "Sekunde", "other": "Sekunden" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Sekunde",
+        "other": "Sekunden"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervall für Anbieterzustand",
   "bae66b38e31db722": "Verfügbarkeit, Versionen und Anmeldestatus der Anbieter aktualisieren. Aktualisierungen des Modellkatalogs folgen den Update-Prüfungen der Anbieter.",
   "4105164e21ea3baf": "Energiemonitor des Hosts",
@@ -23424,5 +23433,17 @@
     ]
   ],
   "41c31c6ea26aba37": "Organisieren",
-  "cdba86ce40c29852": "Übergeben"
+  "cdba86ce40c29852": "Übergeben",
+  "2b0c600a89b5727a": "Wähle ein Projekt, bevor du komprimierst",
+  "238d3300cf35c7ab": "Komprimieren ist für diesen Anbieter nicht verfügbar",
+  "d8af9ef5b1e4d98d": "Komprimieren ist gerade nicht verfügbar",
+  "9d2eace234ca45ef": ["Der Kontext für ", ["model"], " wird bei Bedarf automatisch komprimiert."],
+  "2d6b69433d8adfb7": ["Kontextfenster: ", ["percentage"], " genutzt"],
+  "4376844b31638931": ["Kontextfenster: ", ["tokens"], " Tokens genutzt"],
+  "dc603f5047028d44": "Nutzung des Kontextfensters",
+  "b732cd7f92f30f56": "Kontextfenster",
+  "20ead14b9cbf54ea": "Insgesamt verarbeitet",
+  "bb131215712faa48": "Kontext komprimieren",
+  "16d641702b7cfe51": "Nutzung: Zeitraum: Gesamter Zeitraum",
+  "3ab4f889a53e08cf": "Gesamter Zeitraum"
 }
