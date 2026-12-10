@@ -22644,5 +22644,17 @@
     ]
   ],
   "945d51eefb352167": "게스트가 이 스레드에 메시지를 보냈습니다. 스레드를 미루기 전에 확인하세요.",
-  "1e7db752035af50b": "이 스레드는 아직 턴을 시작하는 중입니다. 실행되면 다시 시도하세요."
+  "1e7db752035af50b": "이 스레드는 아직 턴을 시작하는 중입니다. 실행되면 다시 시도하세요.",
+  "2b0c600a89b5727a": "Choose a project before compacting",
+  "238d3300cf35c7ab": "Compaction is unavailable for this provider",
+  "d8af9ef5b1e4d98d": "Compacting is unavailable right now",
+  "9d2eace234ca45ef": ["Context for ", ["model"], " compacts automatically when needed."],
+  "2d6b69433d8adfb7": ["Context window ", ["percentage"], " used"],
+  "4376844b31638931": ["Context window ", ["tokens"], " tokens used"],
+  "dc603f5047028d44": "Context window usage",
+  "b732cd7f92f30f56": "Context Window",
+  "20ead14b9cbf54ea": "Total processed",
+  "bb131215712faa48": "Compact context",
+  "16d641702b7cfe51": "Usage: Period: All time",
+  "3ab4f889a53e08cf": "All time"
 }
