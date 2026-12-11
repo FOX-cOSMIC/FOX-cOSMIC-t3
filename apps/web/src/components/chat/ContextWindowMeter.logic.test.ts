@@ -102,7 +102,6 @@ describe("resolveContextWindowMeterSlot", () => {
     hasSnapshot: true,
     providerReportsContextWindow: true,
     startedThreadDetailLoading: false,
-    footerTakenByDictation: false,
   } as const;
 
   it("shows the ring for a snapshot from a provider that reports a context window", () => {
@@ -125,10 +124,6 @@ describe("resolveContextWindowMeterSlot", () => {
     expect(
       resolveContextWindowMeterSlot({ ...shown, providerReportsContextWindow: false }),
     ).toBeNull();
-  });
-
-  it("hides the ring while dictation takes the footer", () => {
-    expect(resolveContextWindowMeterSlot({ ...shown, footerTakenByDictation: true })).toBeNull();
   });
 
   it("holds the slot while a started thread's details load for a provider that reports", () => {
@@ -161,7 +156,6 @@ describe("resolveContextWindowMeterSlot", () => {
     expect(
       resolveContextWindowMeterSlot({ ...loading, providerReportsContextWindow: undefined }),
     ).toBeNull();
-    expect(resolveContextWindowMeterSlot({ ...loading, footerTakenByDictation: true })).toBeNull();
   });
 });
 

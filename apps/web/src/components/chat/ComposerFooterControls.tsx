@@ -238,8 +238,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   /** The selected provider's flag; `null` while the catalog does not list the provider yet. */
   providerReportsContextWindow: boolean | null | undefined;
   startedThreadDetailLoading: boolean;
-  /** Dictation takes the whole footer row, so the ring and its slot hide. */
-  dictationTakesFooter: boolean;
   activeThreadModelDisplayName: string | null;
   onCompactContext?: (() => void) | undefined;
   /** ChatView's reason, set whenever the thread itself cannot compact. */
@@ -251,7 +249,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
     hasSnapshot: props.activeContextWindow !== null,
     providerReportsContextWindow: props.providerReportsContextWindow,
     startedThreadDetailLoading: props.startedThreadDetailLoading,
-    footerTakenByDictation: props.dictationTakesFooter,
   });
   const compactDisabledReason = resolveContextWindowCompactDisabledReason(
     {
