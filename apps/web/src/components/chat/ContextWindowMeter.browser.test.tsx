@@ -7,16 +7,6 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { act, render } from "../../../test/render";
 
-vi.mock("~/hooks/useSettings", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("~/hooks/useSettings")>()),
-  useEnvironmentIdentificationMode: () => "none",
-  useClientSettings: () => false,
-}));
-vi.mock("../SidebarStageBackdrop", () => ({
-  StageBackdropButtonArt: () => null,
-  useSidebarStageBackdropVariant: () => null,
-}));
-
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
 
 const snapshot: ContextWindowSnapshot = {
@@ -74,7 +64,6 @@ function props(
     activeContextWindow: snapshot,
     providerReportsContextWindow: true,
     startedThreadDetailLoading: false,
-    dictationTakesFooter: false,
     activeThreadModelDisplayName: "Claude Opus 5.5",
     onCompactContext: vi.fn(),
     compactDisabledReason: null,
@@ -176,20 +165,6 @@ it("keeps the same ring when the catalog arrives without the flag", async () => 
   const element = ring.element();
   await screen.rerender(view({ providerReportsContextWindow: undefined }));
   expect(ring.element()).toBe(element);
-});
-
-it("hides the ring and its slot while dictation takes the footer", async () => {
-  await using screen = await render(view({ dictationTakesFooter: true }));
-  await expect.element(screen.getByRole("button", { name: "Submit message" })).toBeVisible();
-  expect(screen.container.querySelector("[data-context-window-meter]")).toBeNull();
-  await screen.rerender(
-    view({
-      dictationTakesFooter: true,
-      activeContextWindow: null,
-      startedThreadDetailLoading: true,
-    }),
-  );
-  expect(screen.container.querySelector("[data-context-window-meter-slot]")).toBeNull();
 });
 
 it("leaves no gap on a new thread without a snapshot", async () => {
