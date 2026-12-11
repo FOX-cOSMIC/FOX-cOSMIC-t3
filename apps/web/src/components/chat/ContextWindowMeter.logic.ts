@@ -73,9 +73,7 @@ export function resolveContextWindowMeterSlot(input: {
   /** The selected provider's flag; `null` while the catalog does not list the provider yet. */
   readonly providerReportsContextWindow: boolean | null | undefined;
   readonly startedThreadDetailLoading: boolean;
-  readonly footerTakenByDictation: boolean;
 }): "ring" | "placeholder" | null {
-  if (input.footerTakenByDictation) return null;
   // Only an explicit `false` hides the ring: some providers send usage without setting the flag.
   if (input.hasSnapshot) return input.providerReportsContextWindow === false ? null : "ring";
   // Holds the slot while a started thread loads, so Send does not shift when its snapshot arrives.
