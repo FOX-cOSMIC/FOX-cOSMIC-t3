@@ -1484,7 +1484,7 @@ describe("UsageService", () => {
                 strings: ["claude-fable-5", "conversation-1"],
                 accounts: {
                   [credentialKey]: {
-                    accountKey: cursor.state.accountKey,
+                    accountKey: "account-a",
                     sinceMs: 0,
                     untilMs: CURSOR_NOW - 2 * HOUR_MS,
                     fetchedAtMs: CURSOR_NOW - 2 * HOUR_MS,
