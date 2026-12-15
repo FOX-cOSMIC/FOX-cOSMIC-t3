@@ -1,8 +1,9 @@
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import type { ModelSelection, ProviderInstanceId } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 
-import { getActiveLocale, m, type MessageResolver } from "../../i18n/messages";
+import { DEFAULT_LOCALE } from "../../i18n/locales";
+import type { MessageResolver } from "../../i18n/messages";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { getDisplayModelName, type ModelEsque } from "./providerIconUtils";
 
@@ -25,8 +26,8 @@ export function resolveContextWindowModelDisplayName(
 export function formatContextWindowMeterCompactionMessage(
   modelDisplayName: string | null | undefined,
   autoCompactThreshold?: number | null,
-  resolve: MessageResolver = m,
-  locale: string = getActiveLocale(),
+  resolve: MessageResolver = mSource,
+  locale: string = DEFAULT_LOCALE,
 ): string {
   const hasThreshold = typeof autoCompactThreshold === "number" && autoCompactThreshold > 0;
   if (hasThreshold || !modelDisplayName) {
@@ -100,7 +101,7 @@ export function resolveContextWindowCompactDisabledReason(
     readonly noProviderAvailable: boolean;
     readonly isSendBusy: boolean;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string | null {
   if (input.threadDisabledReason !== null) return input.threadDisabledReason;
   return input.noProviderAvailable || input.isSendBusy
