@@ -733,8 +733,9 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ).pipe(Effect.provideService(HostProcess.Platform, "linux")),
   );
 
-  // Upstream's read aloud grew the server's start-up cache, and the Windows payload reached
-  // 141 files on 2026-12-08. The default limit has to accept a payload that size.
+  // Our Windows build runs on a Windows runner, so it ships the server's start-up cache, which
+  // upstream's Linux-built Windows app skips. The payload reached 313 files on 2026-12-18.
+  // The default limit has to accept a payload that size.
   it.effect("accepts a Windows payload of the size the voice build produces", () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -750,13 +751,13 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         const before = yield* validate;
         const runtimeDir = path.join(fixture.packagedAppDir, "resources", "server-compile-cache");
         yield* fs.makeDirectory(runtimeDir, { recursive: true });
-        for (let index = before.fileCount; index < 141; index++) {
+        for (let index = before.fileCount; index < 313; index++) {
           yield* fs.writeFileString(path.join(runtimeDir, `entry-${index}`), "cache");
         }
 
         const result = yield* validate;
 
-        assert.equal(result.fileCount, 141);
+        assert.equal(result.fileCount, 313);
       }),
     ).pipe(Effect.provideService(HostProcess.Platform, "linux")),
   );
