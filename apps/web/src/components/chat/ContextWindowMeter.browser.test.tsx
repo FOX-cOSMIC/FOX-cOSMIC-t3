@@ -1,13 +1,14 @@
 import "~/index.css";
 
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
-import type { ComponentProps } from "react";
+import { createRef, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { act, render } from "../../../test/render";
 
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
+import type { ComposerStopHandle } from "./ComposerPrimaryActions";
 
 const snapshot: ContextWindowSnapshot = {
   usedTokens: 120_000,
@@ -68,6 +69,7 @@ function props(
     onCompactContext: vi.fn(),
     compactDisabledReason: null,
     noProviderAvailable: false,
+    stopRef: createRef<ComposerStopHandle>(),
     ...overrides,
   };
 }
