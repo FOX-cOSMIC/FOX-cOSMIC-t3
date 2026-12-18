@@ -1166,7 +1166,7 @@ export const make = Effect.gen(function* () {
           }
           // The copy runs with the backends stopped (their databases are closed) and before the
           // installer starts. A failed copy cancels the install through recoverFailedInstall.
-          yield* userDataBackup.backupBeforeInstall(downloadedVersion ?? "unknown");
+          yield* userDataBackup.backupBeforeInstall(state.downloadedVersion ?? "unknown");
           yield* electronUpdater.quitAndInstall({
             isSilent: true,
             isForceRunAfter: true,
