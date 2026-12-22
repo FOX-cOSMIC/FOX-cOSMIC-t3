@@ -10743,6 +10743,50 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  it.effect.each(["agent", "command"] as const)(
+    "gives a background %s that finishes during /compact its own wake turn",
+    (kind) =>
+      Effect.gen(function* () {
+        const h = yield* makeClaudeHarness();
+        yield* h.startTurn("Run it in the background.");
+        yield* h.claude.emitAll([
+          kind === "command"
+            ? wakeTaskStarted
+            : F.taskStarted({
+                taskId: WAKE_TASK_ID,
+                toolUseId: WAKE_TOOL_USE_ID,
+                description: WAKE_TASK_DESCRIPTION,
+                subagentType: "general-purpose",
+                isBackgrounded: true,
+                taskType: "local_agent",
+              }),
+          turnOneResult,
+        ]);
+        yield* h.awaitTerminal(1);
+
+        yield* h.startTurn("/compact", { providerTurnOrdinal: 2 });
+        yield* h.claude.emitAndWait(F.status("compacting"));
+        yield* h.claude.emitAndWait(wakeNotification);
+        yield* h.claude.emitAll([
+          F.status(null, { compactResult: "success" }),
+          F.compactBoundary({ trigger: "manual", pre_tokens: 250_000, post_tokens: 20_000 }),
+          F.result({ result: "" }),
+        ]);
+        assert.equal((yield* h.awaitTerminal(2)).status, "completed");
+
+        yield* h.claude.emitAndWait(wakeTurnInit);
+        yield* h.claude.emitAndWait(wakeAssistant);
+        yield* h.awaitContinuation(1);
+        yield* h.startWakeTurn("Background task completed.", { providerTurnOrdinal: 3 });
+        yield* h.claude.emitAndWait(wakeResult);
+        assert.equal((yield* h.awaitTerminal(3)).status, "completed");
+        assert.isTrue(
+          h.harness.eventsOf("message.updated").some((e) => e.message.text === WAKE_ASSISTANT_TEXT),
+        );
+        assert.isFalse(yield* h.hasPendingBackgroundWork);
+      }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("ignores a zero-turn task-notification origin result during a normal user turn", () =>
     Effect.gen(function* () {
       const h = yield* makeClaudeHarness();
