@@ -93,16 +93,11 @@ export const make = Effect.gen(function* () {
             "providerThreads",
             "providerTurns",
             "runtimeRequests",
-            "turnItems",
             "contextTransfers",
           ],
           {
             messageRunIds: [run.id],
-            turnItemTypes: ["command_execution", "dynamic_tool", "subagent"],
-            turnItemStatuses: ["pending", "running", "waiting"],
-            // The latest run, active runs that hold background work, and rolled-back runs whose
-            // items it ignores.
-            runStatuses: ["preparing", "starting", "running", "rolled_back"],
+            runStatuses: [],
             includeLatestRun: true,
             // Without an active provider thread there is no session to compact.
             providerThreadIds: activeProviderThreadIds,
