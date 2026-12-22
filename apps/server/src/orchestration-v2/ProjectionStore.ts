@@ -1021,6 +1021,17 @@ export interface ProjectionStoreV2Shape {
     ReadonlyArray<ThreadId>,
     ProjectionStoreV2Error
   >;
+  /**
+   * The last completed run of each unsettled top-level thread, when it completed after
+   * `completedAfter`. A prefilter: idle compaction still checks each thread.
+   */
+  readonly listIdleCompactionCandidates: (completedAfter: DateTime.Utc) => Effect.Effect<
+    ReadonlyArray<{
+      readonly threadId: ThreadId;
+      readonly run: Pick<OrchestrationV2Run, "id" | "userMessageId">;
+    }>,
+    ProjectionStoreV2Error
+  >;
   /** Threads that are not deleted, archived ones included. */
   readonly countThreads: () => Effect.Effect<number, ProjectionStoreV2Error>;
   readonly findWelcomeThreadId: (
@@ -14791,6 +14802,40 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         Effect.mapError(shellSnapshotReadError),
       );
 
+    const listIdleCompactionCandidates = Effect.fn("ProjectionStore.listIdleCompactionCandidates")(
+      function* (completedAfter: DateTime.Utc) {
+        const rows = yield* sql<{
+          readonly thread_id: string;
+          readonly run_id: string;
+          readonly user_message_id: string;
+        }>`
+        SELECT r.thread_id, r.run_id, json_extract(r.payload_json, '$.userMessageId') AS user_message_id
+        FROM orchestration_v2_projection_threads t
+          INDEXED BY orchestration_v2_projection_threads_active_shell_idx
+        JOIN orchestration_v2_projection_runs r
+          ON r.thread_id = t.thread_id
+          AND r.ordinal = (
+            SELECT ordinal FROM orchestration_v2_projection_runs
+            WHERE thread_id = t.thread_id AND status = 'completed'
+            ORDER BY ordinal DESC
+            LIMIT 1
+          )
+        WHERE ${activeListedShellSql}
+          AND ${indexedField("$.settledAt")} IS NULL
+          AND ${indexedField("$.settledOverride")} IS NOT 'settled'
+          AND r.completed_at > ${DateTime.formatIso(completedAfter)}
+      `;
+        return rows.map((row) => ({
+          threadId: ThreadId.make(row.thread_id),
+          run: {
+            id: RunId.make(row.run_id),
+            userMessageId: MessageId.make(row.user_message_id),
+          },
+        }));
+      },
+      Effect.mapError(shellSnapshotReadError),
+    );
+
     const countThreads = Effect.fn("ProjectionStore.countThreads")(function* () {
       const rows = yield* sql<{ readonly count: number }>`
         SELECT COUNT(*) AS count FROM orchestration_v2_projection_threads WHERE deleted_at IS NULL
@@ -15209,6 +15254,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getPullRequestSnapshot: readOnReader(getPullRequestSnapshot),
       getPendingHandoffSnapshot: readOnReader(getPendingHandoffSnapshot),
       listActiveSubagentThreadIds: readOnReader(listActiveSubagentThreadIds),
+      listIdleCompactionCandidates: readOnReader(listIdleCompactionCandidates),
       countThreads: readOnReader(countThreads),
       findWelcomeThreadId: readOnReader(findWelcomeThreadId),
       listActiveShellIndex: readOnReader(listActiveShellIndex),
