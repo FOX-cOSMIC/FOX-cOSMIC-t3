@@ -35,6 +35,7 @@ import {
   MessageId,
   type ModelSelection,
   NodeId,
+  type OrchestrationV2TurnItem,
   type OrchestrationV2AppThread,
   type OrchestrationV2PendingBackgroundTask,
   OrchestrationV2ProviderThread,
@@ -10050,6 +10051,65 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
         );
         assert.isFalse(yield* h.hasPendingBackgroundWork);
       }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  // Claude answers work that finished just before it reads the prompt first, then compacts.
+  it.effect("keeps a wake Claude answers before a sent /compact out of the compaction run", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      yield* h.startTurn("Run it in the background.");
+      const firstPrompt = h.claude.promptUuid(0);
+      yield* h.claude.emitAll([
+        F.raw({ ...F.assistantText("Started."), user_message_uuid: firstPrompt }),
+        wakeTaskStarted,
+        F.result({ result: "Started.", userMessageUuid: firstPrompt }),
+      ]);
+      yield* h.awaitTerminal(1);
+
+      const compaction = yield* h.startTurn("/compact", { providerTurnOrdinal: 2 });
+      const compactPrompt = h.claude.promptUuid(1);
+      yield* h.claude.emitAll([
+        wakeNotification,
+        F.commandLifecycle(compactPrompt, "queued"),
+        wakeTurnInit,
+        wakeAssistant,
+        wakeResult,
+      ]);
+      yield* h.claude.emitAndWait(F.commandLifecycle(compactPrompt, "started"));
+      assert.lengthOf(h.harness.terminals(), 1);
+      yield* h.claude.emitAll([
+        F.status("compacting"),
+        F.status(null, { compactResult: "success" }),
+        F.compactBoundary({ trigger: "manual", pre_tokens: 250_000, post_tokens: 20_000 }),
+        F.result({ result: "", numTurns: 0, userMessageUuid: compactPrompt }),
+      ]);
+      assert.equal((yield* h.awaitTerminal(2)).status, "completed");
+      yield* h.awaitContinuation(1);
+      const wake = yield* h.startWakeTurn("Background task completed.", { providerTurnOrdinal: 3 });
+      assert.equal((yield* h.awaitTerminal(3)).status, "completed");
+
+      const itemRuns = (matches: (item: OrchestrationV2TurnItem) => boolean) => [
+        ...new Set(
+          h.harness
+            .eventsOf("turn_item.updated")
+            .flatMap((e) => (matches(e.turnItem) ? [e.turnItem.runId] : [])),
+        ),
+      ];
+      assert.deepEqual(
+        itemRuns((item) => item.type === "compaction"),
+        [compaction.runId],
+      );
+      assert.deepEqual(
+        [
+          ...new Set(
+            h.harness
+              .eventsOf("message.updated")
+              .flatMap((e) => (e.message.text === WAKE_ASSISTANT_TEXT ? [e.message.runId] : [])),
+          ),
+        ],
+        [wake.runId],
+      );
+    }).pipe(Effect.provide(layerAdapterTest)),
   );
 
   it.effect("ignores a zero-turn task-notification origin result during a normal user turn", () =>

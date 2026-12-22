@@ -1,6 +1,12 @@
 import { isListedThreadLineage, type OrchestrationV2ThreadProjection } from "@t3tools/contracts";
-import { COMPACTION_SUGGESTION_MIN_TOKENS } from "@t3tools/shared/claudeCompaction";
+import {
+  CLAUDE_SCHEDULED_WAKEUP_TASK_ID,
+  CLAUDE_SESSION_CRON_TASK_ID_PREFIX,
+  COMPACTION_SUGGESTION_MIN_TOKENS,
+} from "@t3tools/shared/claudeCompaction";
 import * as DateTime from "effect/DateTime";
+
+import { isRestartContinuationSource } from "./RestartBackgroundNote.ts";
 
 // Claude Code's idleCompaction defaults to 200K and won't go below 100K. Below
 // that a cold re-read is cheap, so compacting mostly loses context for little
@@ -59,7 +65,7 @@ export function idleCompactionWindow(
   const message = messages.find((candidate) => candidate.id === latestRun.userMessageId);
   // Never compact a compaction, so one idle spell compacts at most once.
   if (message === undefined || message.text.trim().toLowerCase() === "/compact") return null;
-  // Running background work does not count: Claude keeps it across a compaction, and a result
+  // Running agents and commands do not count: Claude keeps it across a compaction, and a result
   // that arrives meanwhile starts its own turn afterwards.
   if (
     runtimeRequests.some((request) => request.status === "pending") ||
@@ -69,7 +75,9 @@ export function idleCompactionWindow(
         transfer.type === "merge_back" &&
         transfer.targetThreadId === thread.id &&
         transfer.status === "pending",
-    )
+    ) ||
+    // After a restart, the note about stopped work wakes the thread; a compaction would drop it.
+    isRestartContinuationSource(latestRun, providerTurns)
   )
     return null;
   const providerThread = providerThreads.find(
@@ -82,7 +90,14 @@ export function idleCompactionWindow(
     providerThread.providerInstanceId !== thread.providerInstanceId ||
     latestRun.providerInstanceId !== thread.providerInstanceId ||
     // The prompt cache is per model, so compacting on a newly selected model reads cold.
-    latestRun.modelSelection.model !== thread.modelSelection.model
+    latestRun.modelSelection.model !== thread.modelSelection.model ||
+    // Wakeups and cron jobs live in the Claude process, which a changed setting can replace. The
+    // adapter refuses that only for running agents and commands.
+    providerThread.pendingBackgroundTasks?.some(
+      (task) =>
+        task.taskId === CLAUDE_SCHEDULED_WAKEUP_TASK_ID ||
+        task.taskId.startsWith(CLAUDE_SESSION_CRON_TASK_ID_PREFIX),
+    )
   )
     return null;
   const usages = providerTurns
