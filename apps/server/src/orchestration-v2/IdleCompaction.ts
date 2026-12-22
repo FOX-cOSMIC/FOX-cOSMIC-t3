@@ -4,6 +4,7 @@ import {
   CLAUDE_SESSION_CRON_TASK_ID_PREFIX,
   COMPACTION_SUGGESTION_MIN_TOKENS,
 } from "@t3tools/shared/claudeCompaction";
+import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 
 import { isRestartContinuationSource } from "./RestartBackgroundNote.ts";
@@ -24,6 +25,7 @@ export type IdleCompactionRecords = Pick<
   | "providerThreads"
   | "providerTurns"
   | "runtimeRequests"
+  | "turnItems"
   | "contextTransfers"
 >;
 
@@ -41,6 +43,7 @@ export function idleCompactionWindow(
     providerThreads,
     providerTurns,
     runtimeRequests,
+    turnItems,
     contextTransfers,
   }: IdleCompactionRecords,
   nowMs: number,
@@ -48,6 +51,8 @@ export function idleCompactionWindow(
   readonly runId: (typeof runs)[number]["id"];
   readonly startMs: number;
   readonly endMs: number;
+  /** Claude still runs an agent or command, so only the coming expiry is a reason to compact. */
+  readonly working: boolean;
 } | null {
   if (thread.deletedAt !== null || thread.archivedAt !== null) return null;
   if (thread.settledAt !== null || thread.settledOverride === "settled") return null;
@@ -110,5 +115,16 @@ export function idleCompactionWindow(
   const expiresAt = usages[0]?.promptCacheExpiresAt;
   const endMs = expiresAt === undefined ? Number.NaN : Date.parse(expiresAt);
   if (!Number.isFinite(endMs) || nowMs >= endMs) return null;
-  return { runId: latestRun.id, startMs: endMs - LEAD_MS, endMs };
+  // A delegated child's result arrives later as its own message, so it does not count.
+  const working =
+    derivePendingBackgroundWork({
+      latestRun,
+      runs,
+      providerThreads,
+      turnItems: turnItems.filter(
+        (item) => item.type !== "subagent" || item.origin !== "app_owned",
+      ),
+      activeProviderThreadId: thread.activeProviderThreadId,
+    }).length > 0;
+  return { runId: latestRun.id, startMs: endMs - LEAD_MS, endMs, working };
 }
