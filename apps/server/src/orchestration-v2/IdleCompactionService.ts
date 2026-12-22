@@ -26,8 +26,11 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 /**
  * Sends `/compact` to an idle Claude thread shortly before its prompt cache expires, or right
  * away when its scheduled task fires again after expiry (Codex's cache never expires). Timers
- * live in memory, so a restart skips compactions still waiting.
+ * live in memory, so a starting server sets them again from the last completed runs.
  */
+// Claude's longest prompt cache lifetime: a run that completed earlier has no warm cache left.
+const MAX_CACHE_TTL = Duration.hours(1);
+
 export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -185,6 +188,21 @@ export const make = Effect.gen(function* () {
         event.type === "run.updated" && event.payload.status === "completed"
           ? FiberMap.run(timers, event.threadId, compactWhenDue(event.threadId, event.payload))
           : Effect.void,
+      ),
+    );
+    yield* forkParked(
+      Effect.gen(function* () {
+        const completedAfter = DateTime.subtractDuration(yield* DateTime.now, MAX_CACHE_TTL);
+        const candidates = yield* projections.listIdleCompactionCandidates(completedAfter);
+        // A run that completed since the start already set its own timer.
+        for (const { threadId, run } of candidates)
+          yield* FiberMap.run(timers, threadId, compactWhenDue(threadId, run), {
+            onlyIfMissing: true,
+          });
+      }).pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("idle compaction timers not restored after start", { cause }),
+        ),
       ),
     );
   });
