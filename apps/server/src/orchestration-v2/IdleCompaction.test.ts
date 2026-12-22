@@ -183,6 +183,38 @@ function records(
   };
 }
 
+/** The same records under another thread's ids, so several threads fit in one store. */
+function asThread(data: IdleCompactionRecords, name: string) {
+  const id = ThreadId.make(name);
+  const providerThreadId = ProviderThreadId.make(`${name}:provider-thread`);
+  const run = {
+    ...data.runs[0]!,
+    id: RunId.make(`${name}:run`),
+    threadId: id,
+    providerThreadId,
+    userMessageId: MessageId.make(`${name}:message`),
+  };
+  return {
+    ...data,
+    thread: {
+      ...data.thread,
+      id,
+      activeProviderThreadId: providerThreadId,
+      lineage: { ...data.thread.lineage, rootThreadId: id },
+    },
+    runs: [run],
+    messages: [{ ...data.messages[0]!, id: run.userMessageId, threadId: id, runId: run.id }],
+    providerThreads: [{ ...data.providerThreads[0]!, id: providerThreadId, appThreadId: id }],
+    providerTurns: [
+      {
+        ...data.providerTurns[0]!,
+        id: ProviderTurnId.make(`${name}:provider-turn`),
+        providerThreadId,
+      },
+    ],
+  };
+}
+
 function seedEventsFromRecords(
   data: IdleCompactionRecords,
   prefix: string,
@@ -233,6 +265,8 @@ function makeIdleCompactionRuntime(input: {
   readonly tasks?: ReadonlyMap<ScheduledTaskId, ScheduledTask>;
   readonly onHistoryRead?: () => void;
   readonly onDispatch?: (commandId: CommandId) => void;
+  /** Lets the start-up scan find the seeded runs; the other tests cover the event path alone. */
+  readonly restarted?: true;
 }) {
   const databaseLayer = SqlitePersistence.layerMemory;
   const baseRuntime = ProviderReplayHarness.layerWithRegistry(
@@ -244,22 +278,20 @@ function makeIdleCompactionRuntime(input: {
       settings: input.settings,
     },
   );
-  const layerProjectionStore =
-    input.onHistoryRead === undefined
-      ? Layer.empty
-      : Layer.effect(
-          ProjectionStore.ProjectionStoreV2,
-          Effect.gen(function* () {
-            const store = yield* ProjectionStore.ProjectionStoreV2;
-            return ProjectionStore.ProjectionStoreV2.of({
-              ...store,
-              getThreadRecords: (targetThreadId, fields, options) => {
-                input.onHistoryRead?.();
-                return store.getThreadRecords(targetThreadId, fields, options);
-              },
-            });
-          }),
-        ).pipe(Layer.provide(baseRuntime));
+  const layerProjectionStore = Layer.effect(
+    ProjectionStore.ProjectionStoreV2,
+    Effect.gen(function* () {
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      return ProjectionStore.ProjectionStoreV2.of({
+        ...store,
+        getThreadRecords: (targetThreadId, fields, options) => {
+          input.onHistoryRead?.();
+          return store.getThreadRecords(targetThreadId, fields, options);
+        },
+        ...(input.restarted ? {} : { listIdleCompactionCandidates: () => Effect.succeed([]) }),
+      });
+    }),
+  ).pipe(Layer.provide(baseRuntime));
   const layerOrchestrator =
     input.onDispatch === undefined
       ? Layer.empty
@@ -460,6 +492,91 @@ describe("IdleCompactionService", () => {
         expect(dispatches).toBe(test.reads);
       });
     },
+  );
+
+  it.effect("sets timers again after a restart only for threads whose cache is still warm", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW_MS);
+      const warm = records({ cacheExpiresInMs: 10 * MINUTE_MS });
+      const cold = asThread(records({ cacheExpiresInMs: -MINUTE_MS }), "cold-thread");
+      const dispatched: Array<string> = [];
+      const dispatchedSignal = yield* Deferred.make<void>();
+      const runtimeLayer = makeIdleCompactionRuntime({
+        settings: { idleCompaction: "beforeCacheExpires" },
+        restarted: true,
+        onDispatch: (commandId) => {
+          dispatched.push(commandId);
+          Deferred.doneUnsafe(dispatchedSignal, Effect.void);
+        },
+      });
+      yield* Effect.gen(function* () {
+        const sink = yield* EventSink.EventSinkV2;
+        yield* sink.write({
+          events: [...seedEventsFromRecords(cold, "cold"), ...seedEventsFromRecords(warm, "warm")],
+        });
+        // The runs completed before this server started, so no event reports them.
+        const service = yield* IdleCompactionService.make;
+        yield* service.start();
+        yield* TestClock.adjust(9 * MINUTE_MS);
+        yield* Deferred.await(dispatchedSignal);
+      }).pipe(Effect.provide(runtimeLayer));
+      expect(dispatched).toEqual([`server:idle-compact:${threadId}:${runId}`]);
+    }),
+  );
+
+  it.effect("scans only unsettled top-level threads that completed a run recently", () =>
+    Effect.gen(function* () {
+      const recent = asThread(records(), "recent");
+      const old = asThread(records(), "old");
+      const settled = asThread(records(), "settled");
+      const archived = asThread(records(), "archived");
+      const child = asThread(records(), "child");
+      const running = asThread(records(), "running");
+      const threads: ReadonlyArray<IdleCompactionRecords> = [
+        {
+          ...recent,
+          runs: [
+            ...recent.runs,
+            // A queued message removed before it started does not hide the completed run.
+            {
+              ...recent.runs[0]!,
+              id: RunId.make("recent:removed"),
+              ordinal: 2,
+              status: "cancelled",
+              startedAt: null,
+            },
+          ],
+        },
+        { ...old, runs: [{ ...old.runs[0]!, completedAt: at(-61 * MINUTE_MS) }] },
+        { ...settled, thread: { ...settled.thread, settledOverride: "settled", settledAt: at() } },
+        { ...archived, thread: { ...archived.thread, archivedAt: at() } },
+        {
+          ...child,
+          thread: {
+            ...child.thread,
+            lineage: {
+              rootThreadId: recent.thread.id,
+              parentThreadId: recent.thread.id,
+              relationshipToParent: "subagent",
+            },
+          },
+        },
+        { ...running, runs: [{ ...running.runs[0]!, status: "running", completedAt: null }] },
+      ];
+      yield* Effect.gen(function* () {
+        const sink = yield* EventSink.EventSinkV2;
+        yield* sink.write({
+          events: threads.flatMap((data) => seedEventsFromRecords(data, data.thread.id)),
+        });
+        const store = yield* ProjectionStore.ProjectionStoreV2;
+        expect(yield* store.listIdleCompactionCandidates(at(-60 * MINUTE_MS))).toEqual([
+          {
+            threadId: recent.thread.id,
+            run: { id: recent.runs[0]!.id, userMessageId: recent.runs[0]!.userMessageId },
+          },
+        ]);
+      }).pipe(Effect.provide(makeIdleCompactionRuntime({ settings: {}, restarted: true })));
+    }),
   );
 
   it.effect("keeps the latest run's compaction when an earlier run reports completed again", () =>
