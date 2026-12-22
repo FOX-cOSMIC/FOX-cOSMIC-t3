@@ -1,6 +1,5 @@
 import { isListedThreadLineage, type OrchestrationV2ThreadProjection } from "@t3tools/contracts";
 import { COMPACTION_SUGGESTION_MIN_TOKENS } from "@t3tools/shared/claudeCompaction";
-import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 
 // Claude Code's idleCompaction defaults to 200K and won't go below 100K. Below
@@ -19,7 +18,6 @@ export type IdleCompactionRecords = Pick<
   | "providerThreads"
   | "providerTurns"
   | "runtimeRequests"
-  | "turnItems"
   | "contextTransfers"
 >;
 
@@ -37,7 +35,6 @@ export function idleCompactionWindow(
     providerThreads,
     providerTurns,
     runtimeRequests,
-    turnItems,
     contextTransfers,
   }: IdleCompactionRecords,
   nowMs: number,
@@ -62,6 +59,8 @@ export function idleCompactionWindow(
   const message = messages.find((candidate) => candidate.id === latestRun.userMessageId);
   // Never compact a compaction, so one idle spell compacts at most once.
   if (message === undefined || message.text.trim().toLowerCase() === "/compact") return null;
+  // Running background work does not count: Claude keeps it across a compaction, and a result
+  // that arrives meanwhile starts its own turn afterwards.
   if (
     runtimeRequests.some((request) => request.status === "pending") ||
     // A pending merge-back belongs to the user's next message.
@@ -70,18 +69,7 @@ export function idleCompactionWindow(
         transfer.type === "merge_back" &&
         transfer.targetThreadId === thread.id &&
         transfer.status === "pending",
-    ) ||
-    // Background work reports into the next turn; compaction would swallow it. A delegated
-    // child's result arrives later as its own message, so it does not count.
-    derivePendingBackgroundWork({
-      latestRun,
-      runs,
-      providerThreads,
-      turnItems: turnItems.filter(
-        (item) => item.type !== "subagent" || item.origin !== "app_owned",
-      ),
-      activeProviderThreadId: thread.activeProviderThreadId,
-    }).length > 0
+    )
   )
     return null;
   const providerThread = providerThreads.find(
