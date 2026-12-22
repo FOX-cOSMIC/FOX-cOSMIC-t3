@@ -23,14 +23,14 @@ import { idleCompactionWindow } from "./IdleCompaction.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
+// Claude's longest prompt cache lifetime: a run that completed earlier has no warm cache left.
+const MAX_CACHE_TTL = Duration.hours(1);
+
 /**
  * Sends `/compact` to an idle Claude thread shortly before its prompt cache expires, or right
  * away when its scheduled task fires again after expiry (Codex's cache never expires). Timers
  * live in memory, so a starting server sets them again from the last completed runs.
  */
-// Claude's longest prompt cache lifetime: a run that completed earlier has no warm cache left.
-const MAX_CACHE_TTL = Duration.hours(1);
-
 export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;

@@ -121,6 +121,8 @@ import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import {
   CLAUDE_RESUME_COMPACTION_COMPACT_ANSWER,
   CLAUDE_RESUME_COMPACTION_NEVER_ANSWER,
+  CLAUDE_SCHEDULED_WAKEUP_TASK_ID,
+  CLAUDE_SESSION_CRON_TASK_ID_PREFIX,
   formatClaudeResumeCompactionQuestion,
 } from "@t3tools/shared/claudeCompaction";
 import {
@@ -4704,7 +4706,7 @@ function isClaudeRootTurnFrame(message: SDKMessage): boolean {
 
 // One stable id per native thread: a new ScheduleWakeup replaces the pending one.
 const CLAUDE_SCHEDULED_WAKEUP_TASK: OrchestrationV2PendingBackgroundTask = {
-  taskId: "claude-scheduled-wakeup",
+  taskId: CLAUDE_SCHEDULED_WAKEUP_TASK_ID,
   kind: "background_task",
   description: "Scheduled wakeup",
 };
@@ -4712,7 +4714,7 @@ const CLAUDE_SCHEDULED_WAKEUP_TASK: OrchestrationV2PendingBackgroundTask = {
 // A command, not a background_task: the job is listed and stoppable without holding the thread
 // Working between runs.
 const claudeSessionCronTask = (cron: SessionCronSummary): OrchestrationV2PendingBackgroundTask => ({
-  taskId: `claude-session-cron:${cron.id}`,
+  taskId: `${CLAUDE_SESSION_CRON_TASK_ID_PREFIX}${cron.id}`,
   kind: "command",
   description: `Scheduled job (${cron.schedule})`,
 });

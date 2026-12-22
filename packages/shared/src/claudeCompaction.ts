@@ -1,3 +1,7 @@
+/** Pending task ids of a ScheduleWakeup and of CronCreate jobs, which end with the Claude process. */
+export const CLAUDE_SCHEDULED_WAKEUP_TASK_ID = "claude-scheduled-wakeup";
+export const CLAUDE_SESSION_CRON_TASK_ID_PREFIX = "claude-session-cron:";
+
 /** Adapter and client match these dialog strings; reword them only here. */
 export const CLAUDE_RESUME_COMPACTION_NEVER_ANSWER = "Don't ask again";
 export const CLAUDE_RESUME_COMPACTION_COMPACT_ANSWER = "Compact and continue";
