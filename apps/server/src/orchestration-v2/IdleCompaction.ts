@@ -65,7 +65,7 @@ export function idleCompactionWindow(
   const message = messages.find((candidate) => candidate.id === latestRun.userMessageId);
   // Never compact a compaction, so one idle spell compacts at most once.
   if (message === undefined || message.text.trim().toLowerCase() === "/compact") return null;
-  // Running agents and commands do not count: Claude keeps it across a compaction, and a result
+  // Running agents and commands do not count: Claude keeps them across a compaction, and a result
   // that arrives meanwhile starts its own turn afterwards.
   if (
     runtimeRequests.some((request) => request.status === "pending") ||
