@@ -21,6 +21,9 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 
+// Claude's longest prompt cache lifetime: a run that completed earlier has no warm cache left.
+const MAX_CACHE_TTL = Duration.hours(1);
+
 function continuesThread(task: ScheduledTask, threadId: ThreadId): boolean {
   return task.enabled && task.threadId === threadId && scheduledTaskThreadMode(task) === "continue";
 }
@@ -38,9 +41,6 @@ function nextRunInThreadMs(task: ScheduledTask, threadId: ThreadId): number | nu
  * never expires). Timers live in memory, so a starting server sets them again from the last
  * completed runs.
  */
-// Claude's longest prompt cache lifetime: a run that completed earlier has no warm cache left.
-const MAX_CACHE_TTL = Duration.hours(1);
-
 export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;

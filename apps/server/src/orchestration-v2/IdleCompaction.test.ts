@@ -456,6 +456,34 @@ describe("idleCompactionWindow", () => {
     ];
     expect(idleCompactionWindow(working, NOW_MS)?.runId).toBe(runId);
   });
+
+  // T3 does not protect these when it has to replace the Claude process, so it must not compact.
+  it.each(["claude-scheduled-wakeup", "claude-session-cron:job-1"])(
+    "stays closed while Claude holds %s",
+    (taskId) => {
+      const scheduled = records({ cacheExpiresInMs: 60 * MINUTE_MS });
+      scheduled.providerThreads = [
+        {
+          ...scheduled.providerThreads[0]!,
+          pendingBackgroundTasks: [{ taskId, kind: "command" }],
+        },
+      ];
+      expect(idleCompactionWindow(scheduled, NOW_MS)).toBeNull();
+    },
+  );
+
+  it("stays closed while a restart note is about to wake the thread", () => {
+    const stopped = records({ cacheExpiresInMs: 60 * MINUTE_MS });
+    const withWork = (kind: "subagent" | "shell") => ({
+      ...stopped,
+      runs: [
+        { ...stopped.runs[0]!, restartCancelledBackgroundWork: [{ kind, label: "Fix the build" }] },
+      ],
+    });
+    expect(idleCompactionWindow(withWork("subagent"), NOW_MS)).toBeNull();
+    // A stopped shell nobody waited for sends no note of its own.
+    expect(idleCompactionWindow(withWork("shell"), NOW_MS)?.runId).toBe(runId);
+  });
 });
 
 describe("IdleCompactionService", () => {
@@ -569,34 +597,48 @@ describe("IdleCompactionService", () => {
     },
   );
 
-  it.effect("sets timers again after a restart only for threads whose cache is still warm", () =>
-    Effect.gen(function* () {
-      yield* TestClock.setTime(NOW_MS);
-      const warm = records({ cacheExpiresInMs: 10 * MINUTE_MS });
-      const cold = asThread(records({ cacheExpiresInMs: -MINUTE_MS }), "cold-thread");
-      const dispatched: Array<string> = [];
-      const dispatchedSignal = yield* Deferred.make<void>();
-      const runtimeLayer = makeIdleCompactionRuntime({
-        settings: { idleCompaction: "beforeCacheExpires" },
-        restarted: true,
-        onDispatch: (commandId) => {
-          dispatched.push(commandId);
-          Deferred.doneUnsafe(dispatchedSignal, Effect.void);
-        },
-      });
-      yield* Effect.gen(function* () {
-        const sink = yield* EventSink.EventSinkV2;
-        yield* sink.write({
-          events: [...seedEventsFromRecords(cold, "cold"), ...seedEventsFromRecords(warm, "warm")],
+  it.effect(
+    "sets timers again after a restart only for idle threads whose cache is still warm",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW_MS);
+        const warm = records({ cacheExpiresInMs: 10 * MINUTE_MS });
+        const cold = asThread(records({ cacheExpiresInMs: -MINUTE_MS }), "cold-thread");
+        const busy = asThread(warm, "busy-thread");
+        const busyData: IdleCompactionRecords = {
+          ...busy,
+          runs: [
+            ...busy.runs,
+            { ...busy.runs[0]!, id: RunId.make("busy:next"), ordinal: 2, status: "interrupted" },
+          ],
+        };
+        const dispatched: Array<string> = [];
+        const dispatchedSignal = yield* Deferred.make<void>();
+        const runtimeLayer = makeIdleCompactionRuntime({
+          settings: { idleCompaction: "beforeCacheExpires" },
+          restarted: true,
+          onDispatch: (commandId) => {
+            dispatched.push(commandId);
+            Deferred.doneUnsafe(dispatchedSignal, Effect.void);
+          },
         });
-        // The runs completed before this server started, so no event reports them.
-        const service = yield* IdleCompactionService.make;
-        yield* service.start();
-        yield* TestClock.adjust(9 * MINUTE_MS);
-        yield* Deferred.await(dispatchedSignal);
-      }).pipe(Effect.provide(runtimeLayer));
-      expect(dispatched).toEqual([`server:idle-compact:${threadId}:${runId}`]);
-    }),
+        yield* Effect.gen(function* () {
+          const sink = yield* EventSink.EventSinkV2;
+          yield* sink.write({
+            events: [
+              ...seedEventsFromRecords(cold, "cold"),
+              ...seedEventsFromRecords(busyData, "busy"),
+              ...seedEventsFromRecords(warm, "warm"),
+            ],
+          });
+          // The runs completed before this server started, so no event reports them.
+          const service = yield* IdleCompactionService.make;
+          yield* service.start();
+          yield* TestClock.adjust(9 * MINUTE_MS);
+          yield* Deferred.await(dispatchedSignal);
+        }).pipe(Effect.provide(runtimeLayer));
+        expect(dispatched).toEqual([`server:idle-compact:${threadId}:${runId}`]);
+      }),
   );
 
   it.effect("scans only unsettled top-level threads that completed a run recently", () =>
