@@ -179,7 +179,6 @@ function records(
       },
     ],
     runtimeRequests: [],
-    turnItems: [],
     contextTransfers: [],
   };
 }
@@ -335,6 +334,20 @@ describe("idleCompactionWindow", () => {
       lineage: { ...sideChat.thread.lineage, relationshipToParent: "fork", sideChat: true },
     };
     expect(idleCompactionWindow(sideChat, NOW_MS)).toBeNull();
+  });
+
+  it("stays open while Claude still runs background work", () => {
+    const working = records({ cacheExpiresInMs: 60 * MINUTE_MS });
+    working.providerThreads = [
+      {
+        ...working.providerThreads[0]!,
+        pendingBackgroundTasks: [
+          { taskId: "agent-1", kind: "subagent" },
+          { taskId: "command-1", kind: "command" },
+        ],
+      },
+    ];
+    expect(idleCompactionWindow(working, NOW_MS)?.runId).toBe(runId);
   });
 });
 
