@@ -493,7 +493,9 @@ describe("usage pricing", () => {
 
     it("prices every token type at the long-prompt rates when the prompt is over 100,000 tokens", () => {
       // Prompt of 150,000 tokens: 50,000 + 90,000 + 10,000.
-      expect(priceUsage(haikuTable, request(50_000, 90_000, 10_000, 1_000))).toMatchObject({
+      expect(
+        priceUsageWithCacheSavings(haikuTable, request(50_000, 90_000, 10_000, 1_000)),
+      ).toMatchObject({
         costUsd: expect.closeTo(0.03825, 10),
         categoryCostUsd: {
           input: expect.closeTo(0.025, 10),
@@ -505,19 +507,21 @@ describe("usage pricing", () => {
     });
 
     it("keeps base rates at exactly 100,000 prompt tokens and switches one token above", () => {
-      expect(priceUsage(haikuTable, request(40_000, 50_000, 10_000, 1_000)).costUsd).toBeCloseTo(
-        0.00625,
-        10,
-      );
-      expect(priceUsage(haikuTable, request(40_001, 50_000, 10_000, 1_000)).costUsd).toBeCloseTo(
-        0.0312505,
-        10,
-      );
+      expect(
+        priceUsageWithCacheSavings(haikuTable, request(40_000, 50_000, 10_000, 1_000)).costUsd,
+      ).toBeCloseTo(0.00625, 10);
+      expect(
+        priceUsageWithCacheSavings(haikuTable, request(40_001, 50_000, 10_000, 1_000)).costUsd,
+      ).toBeCloseTo(0.0312505, 10);
     });
 
     it("applies the same prompt tier to cache savings", () => {
-      expect(cacheSavingsUsd(haikuTable, request(60_000, 90_000, 0, 0))).toBeCloseTo(0.0405, 10);
-      expect(cacheSavingsUsd(haikuTable, request(10_000, 90_000, 0, 0))).toBeCloseTo(0.0081, 10);
+      expect(
+        priceUsageWithCacheSavings(haikuTable, request(60_000, 90_000, 0, 0)).cacheSavingsUsd,
+      ).toBeCloseTo(0.0405, 10);
+      expect(
+        priceUsageWithCacheSavings(haikuTable, request(10_000, 90_000, 0, 0)).cacheSavingsUsd,
+      ).toBeCloseTo(0.0081, 10);
     });
 
     it("scales the long-prompt rates by the fast multiple", () => {
@@ -526,7 +530,8 @@ describe("usage pricing", () => {
       });
 
       expect(
-        priceUsage(fastTable, request(50_000, 90_000, 10_000, 1_000, "fast")).costUsd,
+        priceUsageWithCacheSavings(fastTable, request(50_000, 90_000, 10_000, 1_000, "fast"))
+          .costUsd,
       ).toBeCloseTo(2 * 0.03825, 10);
     });
 
@@ -572,7 +577,7 @@ describe("usage pricing", () => {
         },
       });
       const priced = (speed: UsageSpeed) =>
-        priceUsage(table, {
+        priceUsageWithCacheSavings(table, {
           model: "gemini-example",
           totals: {
             uncachedInputTokens: 300_000,
@@ -595,7 +600,9 @@ describe("usage pricing", () => {
       });
 
       // The standard tier cost of this prompt is 0.03825, so the fast request costs 0.0765.
-      expect(priceUsage(fastTable, request(50_000, 90_000, 10_000, 1_000, "fast"))).toMatchObject({
+      expect(
+        priceUsageWithCacheSavings(fastTable, request(50_000, 90_000, 10_000, 1_000, "fast")),
+      ).toMatchObject({
         costUsd: expect.closeTo(0.0765, 10),
         speedPremiumUsd: expect.closeTo(0.03825, 10),
       });
@@ -636,12 +643,15 @@ describe("usage pricing", () => {
     });
 
     it("prices one-hour cache writes at the one-hour rate", () => {
-      expect(priceUsage(haikuTable, writes(50_000, 50_000)).costUsd).toBeCloseTo(0.01, 10);
+      expect(priceUsageWithCacheSavings(haikuTable, writes(50_000, 50_000)).costUsd).toBeCloseTo(
+        0.01,
+        10,
+      );
     });
 
     it("prices the other cache writes at the five-minute rate", () => {
       // 30,000 five-minute writes at 1.25e-7 and 20,000 one-hour writes at 2e-7.
-      expect(priceUsage(haikuTable, writes(50_000, 20_000))).toMatchObject({
+      expect(priceUsageWithCacheSavings(haikuTable, writes(50_000, 20_000))).toMatchObject({
         costUsd: expect.closeTo(0.00775, 10),
         categoryCostUsd: { cacheWrite: expect.closeTo(0.00775, 10) },
       });
@@ -649,7 +659,7 @@ describe("usage pricing", () => {
 
     it("prices one-hour cache writes at the one-hour rate of the prompt tier", () => {
       // 600,000 five-minute writes at 6.25e-7 and 400,000 one-hour writes at 1e-6.
-      expect(priceUsage(haikuTable, writes(1_000_000, 400_000))).toMatchObject({
+      expect(priceUsageWithCacheSavings(haikuTable, writes(1_000_000, 400_000))).toMatchObject({
         costUsd: expect.closeTo(0.775, 10),
         categoryCostUsd: { cacheWrite: expect.closeTo(0.775, 10) },
       });
@@ -664,7 +674,10 @@ describe("usage pricing", () => {
         },
       });
 
-      expect(priceUsage(table, writes(50_000, 50_000)).costUsd).toBeCloseTo(0.00625, 10);
+      expect(priceUsageWithCacheSavings(table, writes(50_000, 50_000)).costUsd).toBeCloseTo(
+        0.00625,
+        10,
+      );
     });
 
     it("scales one-hour cache writes by the fast multiple", () => {
@@ -672,11 +685,16 @@ describe("usage pricing", () => {
         "claude-haiku-5-5": { ...haikuPrices, provider_specific_entry: { fast: 2 } },
       });
 
-      expect(priceUsage(fastTable, writes(50_000, 50_000, "fast")).costUsd).toBeCloseTo(0.02, 10);
+      expect(
+        priceUsageWithCacheSavings(fastTable, writes(50_000, 50_000, "fast")).costUsd,
+      ).toBeCloseTo(0.02, 10);
     });
 
     it("prices a request without a one-hour split at the five-minute rate", () => {
-      expect(priceUsage(haikuTable, writes(50_000)).costUsd).toBeCloseTo(0.00625, 10);
+      expect(priceUsageWithCacheSavings(haikuTable, writes(50_000)).costUsd).toBeCloseTo(
+        0.00625,
+        10,
+      );
     });
 
     it("scales the base one-hour rate to a tier that has no one-hour rate", () => {
@@ -694,7 +712,10 @@ describe("usage pricing", () => {
 
       // 1,000,000 one-hour writes are over the tier, which publishes no one-hour rate. The tier takes
       // the base one-hour rate scaled by its input price: 2e-7 x (5e-7 / 1e-7) = 1e-6 per token.
-      expect(priceUsage(table, writes(1_000_000, 1_000_000)).costUsd).toBeCloseTo(1, 10);
+      expect(priceUsageWithCacheSavings(table, writes(1_000_000, 1_000_000)).costUsd).toBeCloseTo(
+        1,
+        10,
+      );
     });
   });
 });
