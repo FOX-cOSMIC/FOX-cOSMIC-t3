@@ -744,7 +744,6 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           stageDistDir: fixture.stageDistDir,
           appExecutableName: fixture.appExecutableName,
           targetArch: "x64",
-          appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
         });
         const before = yield* validate;
         const runtimeDir = path.join(fixture.packagedAppDir, "resources", "server-compile-cache");
