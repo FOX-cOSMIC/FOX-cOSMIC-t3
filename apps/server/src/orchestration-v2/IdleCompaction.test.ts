@@ -459,19 +459,19 @@ describe("idleCompactionWindow", () => {
   });
 
   // T3 does not protect these when it has to replace the Claude process, so it must not compact.
-  it.each(["claude-scheduled-wakeup", "claude-session-cron:job-1"])(
-    "stays closed while Claude holds %s",
-    (taskId) => {
-      const scheduled = records({ cacheExpiresInMs: 60 * MINUTE_MS });
-      scheduled.providerThreads = [
-        {
-          ...scheduled.providerThreads[0]!,
-          pendingBackgroundTasks: [{ taskId, kind: "command" }],
-        },
-      ];
-      expect(idleCompactionWindow(scheduled, NOW_MS)).toBeNull();
-    },
-  );
+  it.each([
+    ["claude-scheduled-wakeup", "background_task"],
+    ["claude-session-cron:job-1", "command"],
+  ] as const)("stays closed while Claude holds %s", (taskId, kind) => {
+    const scheduled = records({ cacheExpiresInMs: 60 * MINUTE_MS });
+    scheduled.providerThreads = [
+      {
+        ...scheduled.providerThreads[0]!,
+        pendingBackgroundTasks: [{ taskId, kind }],
+      },
+    ];
+    expect(idleCompactionWindow(scheduled, NOW_MS)).toBeNull();
+  });
 
   it("stays closed while a restart note is about to wake the thread", () => {
     const stopped = records({ cacheExpiresInMs: 60 * MINUTE_MS });
