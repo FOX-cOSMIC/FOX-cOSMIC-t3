@@ -11173,12 +11173,16 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
         yield* h.claude.emitAndWait(wakeTurnInit);
         yield* h.claude.emitAndWait(wakeAssistant);
         yield* h.awaitContinuation(1);
-        yield* h.startWakeTurn("Background task completed.", { providerTurnOrdinal: 3 });
+        const wake = yield* h.startWakeTurn("Background task completed.", {
+          providerTurnOrdinal: 3,
+        });
         yield* h.claude.emitAndWait(wakeResult);
         assert.equal((yield* h.awaitTerminal(3)).status, "completed");
-        assert.isTrue(
-          h.harness.eventsOf("message.updated").some((e) => e.message.text === WAKE_ASSISTANT_TEXT),
-        );
+        const replyRuns = h.harness
+          .eventsOf("message.updated")
+          .flatMap((e) => (e.message.text === WAKE_ASSISTANT_TEXT ? [e.message.runId] : []));
+        assert.isNotEmpty(replyRuns);
+        assert.isTrue(replyRuns.every((runId) => runId === wake.runId));
         assert.isFalse(yield* h.hasPendingBackgroundWork);
       }).pipe(Effect.provide(layerAdapterTest)),
   );
