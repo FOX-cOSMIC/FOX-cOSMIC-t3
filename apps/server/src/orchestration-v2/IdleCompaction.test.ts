@@ -180,6 +180,7 @@ function records(
       },
     ],
     runtimeRequests: [],
+    turnItems: [],
     contextTransfers: [],
   };
 }
@@ -869,6 +870,12 @@ describe("IdleCompactionService", () => {
       dispatches: 1,
     },
     {
+      label: "after expiry, but its background agent still runs",
+      nextRunInMs: 2 * 60 * MINUTE_MS,
+      working: true,
+      dispatches: 0,
+    },
+    {
       label: "in a fresh session",
       nextRunInMs: 2 * 60 * MINUTE_MS,
       threadMode: "fresh_session",
@@ -885,6 +892,11 @@ describe("IdleCompactionService", () => {
           "captured" in test ? { ...run, checkpointId: CheckpointId.make("checkpoint-1") } : run,
         ),
         messages: [{ ...base.messages[0]!, scheduledTaskId: taskId }],
+        providerThreads: base.providerThreads.map((thread) =>
+          "working" in test
+            ? { ...thread, pendingBackgroundTasks: [{ taskId: "agent-1", kind: "subagent" }] }
+            : thread,
+        ),
       };
       let dispatches = 0;
       const done = yield* Deferred.make<void>();
