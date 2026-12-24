@@ -1102,9 +1102,9 @@ export function resolveWindowsServerAsarIgnoreGlobs(arch: typeof BuildArch.Type)
 
 // Loose files slow NSIS installs. Web assets over LARGE_ASSET_BYTES count toward this too.
 // Our Windows build runs on a Windows runner and ships the server's start-up cache, which upstream's
-// Linux-built Windows app skips. Upstream's start-up changes brought the payload to 313 files on
-// 2026-12-18, so the limit leaves room for a few more.
-export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 345;
+// Linux-built Windows app skips. That cache grows with upstream's server code: the payload reached
+// 362 files on 2026-12-24, about 280 of them cache. The limit leaves room for more cache files.
+export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 450;
 export const WINDOWS_SERVER_RESOURCE_SOURCE_DIR = "apps/desktop/prod-resources/windows-server";
 export const WINDOWS_SERVER_EXTRA_RESOURCES = [
   {
