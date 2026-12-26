@@ -1081,7 +1081,7 @@ export interface ProjectionStoreV2Shape {
   readonly listIdleCompactionCandidates: (completedAfter: DateTime.Utc) => Effect.Effect<
     ReadonlyArray<{
       readonly threadId: ThreadId;
-      readonly run: Pick<OrchestrationV2Run, "id" | "userMessageId">;
+      readonly run: Pick<OrchestrationV2Run, "id" | "userMessageId" | "freshContext">;
     }>,
     ProjectionStoreV2Error
   >;
@@ -15451,8 +15451,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           readonly thread_id: string;
           readonly run_id: string;
           readonly user_message_id: string;
+          readonly fresh_context: number | null;
         }>`
-        SELECT r.thread_id, r.run_id, json_extract(r.payload_json, '$.userMessageId') AS user_message_id
+        SELECT r.thread_id, r.run_id, json_extract(r.payload_json, '$.userMessageId') AS user_message_id,
+          json_extract(r.payload_json, '$.freshContext') AS fresh_context
         FROM orchestration_v2_projection_threads t
           INDEXED BY orchestration_v2_projection_threads_active_shell_idx
         JOIN orchestration_v2_projection_runs r
@@ -15473,6 +15475,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           run: {
             id: RunId.make(row.run_id),
             userMessageId: MessageId.make(row.user_message_id),
+            freshContext: row.fresh_context === 1,
           },
         }));
       },
