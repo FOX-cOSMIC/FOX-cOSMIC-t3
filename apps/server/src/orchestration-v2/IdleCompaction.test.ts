@@ -650,6 +650,7 @@ describe("IdleCompactionService", () => {
       const archived = asThread(records(), "archived");
       const child = asThread(records(), "child");
       const running = asThread(records(), "running");
+      const fresh = asThread(records(), "fresh");
       const threads: ReadonlyArray<IdleCompactionRecords> = [
         {
           ...recent,
@@ -680,6 +681,7 @@ describe("IdleCompactionService", () => {
           },
         },
         { ...running, runs: [{ ...running.runs[0]!, status: "running", completedAt: null }] },
+        { ...fresh, runs: [{ ...fresh.runs[0]!, freshContext: true }] },
       ];
       yield* Effect.gen(function* () {
         const sink = yield* EventSink.EventSinkV2;
@@ -687,11 +689,15 @@ describe("IdleCompactionService", () => {
           events: threads.flatMap((data) => seedEventsFromRecords(data, data.thread.id)),
         });
         const store = yield* ProjectionStore.ProjectionStoreV2;
-        expect(yield* store.listIdleCompactionCandidates(at(-60 * MINUTE_MS))).toEqual([
-          {
-            threadId: recent.thread.id,
-            run: { id: recent.runs[0]!.id, userMessageId: recent.runs[0]!.userMessageId },
-          },
+        const candidates = yield* store.listIdleCompactionCandidates(at(-60 * MINUTE_MS));
+        // A scheduled run with a fresh context never compacts at once, so the scan has to say so.
+        const candidate = (data: IdleCompactionRecords, freshContext: boolean) => ({
+          threadId: data.thread.id,
+          run: { id: data.runs[0]!.id, userMessageId: data.runs[0]!.userMessageId, freshContext },
+        });
+        expect(candidates.toSorted((a, b) => a.threadId.localeCompare(b.threadId))).toEqual([
+          candidate(fresh, true),
+          candidate(recent, false),
         ]);
       }).pipe(Effect.provide(makeIdleCompactionRuntime({ settings: {}, restarted: true })));
     }),
