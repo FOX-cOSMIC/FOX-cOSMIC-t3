@@ -1,5 +1,5 @@
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { cdp } from "vite-plus/test/browser";
 
 import "~/index.css";
@@ -7,7 +7,12 @@ import "~/index.css";
 import { render } from "../../../test/render";
 import type { ComposerFileAttachment, ComposerImageAttachment } from "../../composerDraftStore";
 import { DraftId } from "../../composerDraftStore";
-import { ComposerAttachmentFileList, ComposerAttachmentMediaRow } from "./ComposerAttachmentStrip";
+import { droppedImage } from "./imageDrag";
+import {
+  ComposerAttachmentFileList,
+  ComposerAttachmentMediaRow,
+  ComposerQueuedAttachmentRow,
+} from "./ComposerAttachmentStrip";
 
 it("lays a right-to-left attached file name out right to left", async () => {
   const name = "تقرير المبيعات للربع الأول من السنة المالية الحالية.pdf";
@@ -86,4 +91,80 @@ it("opens a picture tapped in the middle on touch screens instead of removing it
   };
   expect(buttonAtCenterOf(preview)).toBe(preview);
   expect(buttonAtCenterOf(remove)).toBe(remove);
+});
+
+it("drags the original picture out of a tile, not the browser's preview of it", async () => {
+  const canvas = new OffscreenCanvas(1200, 800);
+  canvas.getContext("2d")!.fillRect(0, 0, 1200, 800);
+  const file = new File([await canvas.convertToBlob({ type: "image/png" })], "SnapShot 1.png", {
+    type: "image/png",
+  });
+  const image: ComposerImageAttachment = {
+    type: "image",
+    id: "image-1",
+    name: file.name,
+    mimeType: file.type,
+    sizeBytes: file.size,
+    previewUrl: URL.createObjectURL(file),
+    file,
+  };
+  await using screen = await render(
+    <ComposerAttachmentMediaRow
+      images={[image]}
+      expandedImages={[image]}
+      preparingImages={[]}
+      videos={[]}
+      pendingSnapShotAnimations={[]}
+      pendingSnapShotIds={[]}
+      uncommittedSnapShotIds={[]}
+      nonPersistedImageIds={[]}
+      snapShotAnimations={false}
+      supportsAttachmentUploads={false}
+      maxFileAttachmentBytes={null}
+      environmentId={EnvironmentId.make("environment")}
+      attachmentDraftTarget={DraftId.make("draft")}
+      canOperateThread
+      onCopySnapshot={async () => {}}
+      onSaveImageEdit={async () => null}
+      onExpandImage={() => {}}
+      onFileOpen={() => {}}
+      onRemoveImage={() => {}}
+      onRemoveFile={() => {}}
+    />,
+  );
+  const picture = screen.getByRole("img", { name: file.name });
+  await expect.element(picture).toBeVisible();
+  const dataTransfer = new DataTransfer();
+  picture.element().dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer }));
+  expect(droppedImage(dataTransfer)).toBe(file);
+});
+
+it("drags the picture of a queued message being edited", async () => {
+  await using screen = await render(
+    <ComposerQueuedAttachmentRow
+      environmentId={EnvironmentId.make("environment")}
+      attachments={[
+        {
+          attachment: {
+            type: "image",
+            id: "image-1" as never,
+            name: "queued.png",
+            mimeType: "image/png",
+            sizeBytes: 1,
+          },
+          url: "data:image/png;base64,AAAA",
+        },
+      ]}
+      onOpen={() => {}}
+      onRemove={() => {}}
+    />,
+  );
+  const dataTransfer = new DataTransfer();
+  screen
+    .getByRole("img", { name: "queued.png" })
+    .element()
+    .dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer }));
+  await vi.waitFor(() =>
+    expect(droppedImage(dataTransfer)).toMatchObject({ name: "queued.png", type: "image/png" }),
+  );
 });

@@ -40,6 +40,7 @@ import { textDirection } from "~/textDirection";
 import { isFileQuoteReviewComment } from "@t3tools/shared/reviewCommentFormat";
 import { MessageCircleIcon, MousePointerClickIcon, PaintbrushIcon } from "lucide-react";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
+import { startImageDrag } from "./imageDrag";
 import { WorkspaceEntryIcon, WorkspaceEntryTooltip } from "./WorkspaceEntryIcon";
 import { TerminalContextInlineChip } from "./TerminalContextInlineChip";
 import {
@@ -250,6 +251,10 @@ function UserMessagePreviewAnnotationDetails(props: {
             src={props.image.previewUrl}
             alt={gt`Annotated preview crop`}
             className="max-h-64 w-full object-contain"
+            onDragStart={(event) => {
+              if (props.image?.previewUrl)
+                startImageDrag(event, { name: props.image.name, source: props.image.previewUrl });
+            }}
           />
         </button>
       ) : (
