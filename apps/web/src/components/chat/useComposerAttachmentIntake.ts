@@ -34,6 +34,7 @@ import {
   composerFileAttachmentMimeType,
   composerFilesHaveSameBytes,
   composerImageSourceKey,
+  copyFileToMemory,
   readComposerImageBytes,
   normalizeComposerImageFileMimeType,
   rememberComposerImageSource,
@@ -600,10 +601,11 @@ export function useComposerAttachmentIntake(input: {
         );
         continue;
       }
-      await inheritComposerImageThumbnail(file, result.file);
-      await readComposerImageBytes(result.file);
-      rememberComposerImageSource(file, result.file);
-      compressed.push({ id, file: result.file });
+      const attached = result.file === file ? await copyFileToMemory(file) : result.file;
+      await inheritComposerImageThumbnail(file, attached);
+      await readComposerImageBytes(attached);
+      rememberComposerImageSource(file, attached);
+      compressed.push({ id, file: attached });
     }
     // Inserting into an open composition duplicates its text. The limit is for Android, which can keep
     // a word composing while idle and would block a held send.

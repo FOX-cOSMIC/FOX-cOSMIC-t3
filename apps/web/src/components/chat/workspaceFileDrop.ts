@@ -1,3 +1,8 @@
+import { getMessages, msg } from "gt-react";
+
+import { toastManager } from "../ui/toast";
+import { droppedImage, IMAGE_DRAG_TYPE } from "./imageDrag";
+
 interface WorkspaceFileDragEvent {
   readonly dataTransfer: {
     readonly types: ReadonlyArray<string>;
@@ -8,6 +13,7 @@ interface WorkspaceFileDragEvent {
       getAsFile(): File | null;
       webkitGetAsEntry(): { readonly isDirectory: boolean } | null;
     }>;
+    getData(type: string): string;
     dropEffect: string;
   };
   readonly relatedTarget: EventTarget | null;
@@ -25,7 +31,17 @@ interface WorkspaceFileDropHost {
 }
 
 function isFileDrag(event: WorkspaceFileDragEvent): boolean {
-  return event.dataTransfer.types.includes("Files");
+  const { types } = event.dataTransfer;
+  return types.includes("Files") || types.includes(IMAGE_DRAG_TYPE);
+}
+
+async function reportFailedImageDrop(): Promise<void> {
+  const m = await getMessages();
+  toastManager.add({
+    type: "error",
+    title: m(msg("Unable to drag file")),
+    description: m(msg("An error occurred.")),
+  });
 }
 
 function movedWithinDropTarget(event: WorkspaceFileDragEvent): boolean {
@@ -87,6 +103,13 @@ export function makeWorkspaceFileDropHandlers(host: WorkspaceFileDropHost) {
       event.preventDefault();
       host.setDragActive(false);
       const { files, folders, unreadyImages } = splitTransferredFiles(event.dataTransfer);
+      if (event.dataTransfer.types.includes(IMAGE_DRAG_TYPE)) {
+        const image = droppedImage(event.dataTransfer);
+        if (image) host.addFiles([image]);
+        else if (files.length > 0) host.addFiles(files);
+        else void reportFailedImageDrop();
+        return;
+      }
       if (files.length > 0) host.addFiles(files);
       if (folders.length > 0) host.addFolders(folders);
       if (unreadyImages > 0) host.onUnreadyImages?.(unreadyImages);
