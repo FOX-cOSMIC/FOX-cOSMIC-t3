@@ -63,6 +63,7 @@ import {
   buildExpandedImagePreview,
   type ExpandedImagePreview,
 } from "./ExpandedImagePreview";
+import { startImageDrag } from "./imageDrag";
 import type { EditedImage } from "./ImageAnnotationOverlay";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import {
@@ -295,6 +296,9 @@ export function ComposerAttachmentMediaRow({
                   className={cn("h-full w-full", ready && "cursor-zoom-in")}
                   aria-label={gt`Preview ${{ name: image.name }}`}
                   disabled={!ready}
+                  onDragStart={(event) =>
+                    startImageDrag(event, { name: image.name, source: image.file })
+                  }
                   onClick={() => {
                     const preview = buildExpandedImagePreview(
                       images,
@@ -815,7 +819,14 @@ export function ComposerQueuedAttachmentRow({
             className="relative h-16 w-16 overflow-hidden rounded-lg border border-border/80 bg-background"
           >
             {attachment.type === "image" && url ? (
-              <img src={url} alt={attachment.name} className="h-full w-full object-cover" />
+              <img
+                src={url}
+                alt={attachment.name}
+                className="h-full w-full object-cover"
+                onDragStart={(event) =>
+                  startImageDrag(event, { name: attachment.name, source: url })
+                }
+              />
             ) : (
               <div className="flex h-full w-full items-center justify-center px-1 text-center text-3xs text-secondary-label">
                 {attachment.name}

@@ -152,6 +152,7 @@ import { primaryServerKeybindingsAtom } from "~/state/server";
 import { hasCommandForKeyDown } from "~/shortcuts/dispatcher";
 import { fileDisplayName } from "@t3tools/shared/path";
 import { WorkspaceEntryTooltip } from "./chat/WorkspaceEntryIcon";
+import { IMAGE_DRAG_TYPE } from "./chat/imageDrag";
 import { SavedSecretChip } from "./chat/SavedSecretChip";
 import { FileTagChipContent } from "./chat/FileTagChip";
 import { SkillChipPopover, skillPopoverDescription } from "./chat/SkillInlineText";
@@ -2214,6 +2215,8 @@ function ComposerPromptEditorTiptapInner(
         },
         handleDrop: (view, event, _slice, moved) => {
           const data = event.dataTransfer;
+          // The chat attaches a dragged picture; ProseMirror would insert its address as text.
+          if (data?.types.includes(IMAGE_DRAG_TYPE)) return true;
           // Files and drags that start inside the editor keep ProseMirror's own drop.
           if (moved || view.dragging || !data || data.files.length > 0) return false;
           const target = view.posAtCoords({ left: event.clientX, top: event.clientY });

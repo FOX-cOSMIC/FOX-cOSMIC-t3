@@ -291,6 +291,63 @@ it("prepares a repeated paste without a tile, and still keeps a different image"
   expect(composerImagesRef.current).toHaveLength(2);
 });
 
+it("keeps an attached picture readable after its file on disk is deleted", async () => {
+  const target = DraftId.make("intake-deleted-file");
+  const store = useComposerDraftStore.getState();
+  using _draft = { [Symbol.dispose]: () => store.clearComposerContent(target) };
+  // Small enough to attach as it is.
+  compression.prepare
+    .mockReset()
+    .mockImplementation(async (file: File) => ({ ok: true, file, recompressed: false }));
+  const disk = await navigator.storage.getDirectory();
+  const handle = await disk.getFileHandle("screenshot.png", { create: true });
+  const writable = await handle.createWritable();
+  await writable.write("picture");
+  await writable.close();
+  let intake!: Intake;
+  await using _screen = await render(
+    <Harness
+      input={{
+        activeThreadId: ThreadId.make("thread"),
+        activePendingProgress: null,
+        activePendingIsResponding: false,
+        pendingUserInputs: [],
+        supportsQuestionAttachments: false,
+        isLiteralPendingAnswer: false,
+        projectSelectionRequired: false,
+        questionAttachmentTarget: null,
+        attachmentTargetKey: target,
+        attachmentDraftTarget: target,
+        fileStagingLimit: null,
+        indirectUploadRoute: null,
+        promptRef: { current: "" },
+        composerImagesRef: { current: [] },
+        composerFilesRef: { current: [] },
+        composerEditorRef: { current: null },
+        isRevertingCheckpointRef: { current: false },
+        setThreadError: () => {},
+        countReservedAttachments: () => 0,
+        addComposerImage: (image) => store.addImages(target, [image]),
+        addComposerImagesToDraft: (images) => store.addImages(target, images),
+        addComposerFilesToDraft: () => ({ addedIds: [], committedIds: [] }),
+        removeComposerImageFromDraft: () => {},
+        insertAttachmentReferences: () => false,
+      }}
+      ready={(value) => {
+        intake = value;
+      }}
+    />,
+  );
+  const picked = await handle.getFile();
+  await act(() => intake.addComposerAttachments([picked]));
+  await disk.removeEntry("screenshot.png");
+
+  await expect(picked.text()).rejects.toThrow();
+  const [image] = store.getComposerDraft(target)?.images ?? [];
+  expect(image).toMatchObject({ name: "screenshot.png", mimeType: "image/png" });
+  expect(await image!.file.text()).toBe("picture");
+});
+
 it("keeps a file whose bytes differ from a held file with the same name, type and size", async () => {
   const target = DraftId.make("intake-distinct-files");
   const store = useComposerDraftStore.getState();

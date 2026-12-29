@@ -135,6 +135,13 @@ export async function composerFilesHaveSameBytes(left: File, right: File): Promi
   return true;
 }
 
+/** Keeps a picture readable after its file on disk moved, like a screenshot dragged from its preview. */
+export async function copyFileToMemory(file: File): Promise<File> {
+  const bytes = await file.arrayBuffer().catch(() => null);
+  if (!bytes) return file;
+  return new File([bytes], file.name, { type: file.type, lastModified: file.lastModified });
+}
+
 export async function readComposerImageBytes(file: File): Promise<void> {
   // An unreadable file keeps matching only itself.
   const bytes = await file.arrayBuffer().catch(() => null);
