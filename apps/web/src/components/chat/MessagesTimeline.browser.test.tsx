@@ -55,6 +55,7 @@ import {
   type PendingApproval,
   deriveTimelineEntriesFromVisibleTurnItems,
 } from "../../session-logic";
+import { droppedImage } from "./imageDrag";
 import { ViewedImagesTimelineRow } from "./TimelineWorkEntryRow";
 import { thoughtPreviewMarkdown } from "./TimelineWorkEntryRow.logic";
 import { wordsHast } from "~/markdown/wordsHast";
@@ -279,6 +280,14 @@ function renderTimeline(entries: ReadonlyArray<Entry>, props: Partial<TimelinePr
 
 async function click(element: HTMLElement) {
   await act(async () => element.click());
+}
+
+async function expectPictureDrag(picture: Element, name: string) {
+  const dataTransfer = new DataTransfer();
+  picture.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer }));
+  await vi.waitFor(() =>
+    expect(droppedImage(dataTransfer)).toMatchObject({ name, type: "image/png" }),
+  );
 }
 
 function openThreadsAtLastUserMessage(): Disposable {
@@ -2056,8 +2065,10 @@ describe("MessagesTimeline attachments", () => {
     ]);
     await click(screen.button(/^Preview annotation,/));
     if (inAnnotation) {
-      await expect.element(page.getByRole("dialog").getByRole("img")).toBeVisible();
+      const crop = page.getByRole("dialog").getByRole("img");
+      await expect.element(crop).toBeVisible();
       expect(screen.buttons(`Preview ${name}`)).toHaveLength(0);
+      await expectPictureDrag(crop.element(), name);
     } else {
       await expect.element(page.getByText("Screenshot unavailable")).toBeVisible();
       expect(screen.buttons(`Preview ${name}`)).toHaveLength(1);
@@ -2322,6 +2333,25 @@ describe("MessagesTimeline attachments", () => {
         ],
       }),
     );
+  });
+
+  it("drags a sent picture to another chat", async () => {
+    await using _screen = await renderTimeline([
+      message("Look at this", {
+        attachments: [
+          {
+            type: "image",
+            id: "shot",
+            name: "SnapShot 1.png",
+            mimeType: "image/png",
+            sizeBytes: 70,
+            previewUrl: "data:image/png;base64,AAAA",
+          },
+        ],
+      }),
+    ]);
+    const picture = page.getByRole("img", { name: "SnapShot 1.png" });
+    await expectPictureDrag(picture.element(), "SnapShot 1.png");
   });
 
   it("shows the quoted lines of a file comment on a .diff file", async () => {

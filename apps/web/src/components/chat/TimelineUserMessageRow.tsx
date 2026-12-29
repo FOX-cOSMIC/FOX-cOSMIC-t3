@@ -66,6 +66,7 @@ import {
   buildAttachmentVideoPreview,
   buildExpandedImagePreview,
 } from "./ExpandedImagePreview";
+import { startImageDrag } from "./imageDrag";
 import {
   SNAP_SHOT_ATTACHMENT_FRAME_CLASS,
   SnapShotAttachmentDetails,
@@ -1063,6 +1064,10 @@ function UserTimelineRow({
                 type="button"
                 className="block h-full w-full cursor-zoom-in"
                 aria-label={gt`Preview ${{ label: image.name }}`}
+                onDragStart={(event) => {
+                  if (image.previewUrl)
+                    startImageDrag(event, { name: image.name, source: image.previewUrl });
+                }}
                 onClick={() => {
                   const preview = buildExpandedImagePreview(regularImages, image.id, copySnapshot);
                   if (!preview) return;

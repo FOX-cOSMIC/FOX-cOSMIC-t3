@@ -25,6 +25,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
+import { IMAGE_DRAG_TYPE } from "~/components/chat/imageDrag";
 import { OwnerWindowContext } from "~/lib/ownerWindow";
 import { act, fakeTimers, render } from "../../test/render";
 
@@ -648,6 +649,29 @@ it.each([["a **bold** and *soft* word", "a bold and soft word"]])(
     expect(editor.view.hasFocus()).toBe(true);
   },
 );
+
+it("leaves a picture dragged from a chat to the drop zone, without writing its address", async () => {
+  await using screen = await mountEditor("before after");
+  const { editor } = screen;
+  await act(async () => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData("text/uri-list", "http://127.0.0.1/api/assets/token");
+    dataTransfer.setData("text/html", '<img src="http://127.0.0.1/api/assets/token">');
+    dataTransfer.setData("text/plain", "http://127.0.0.1/api/assets/token");
+    dataTransfer.setData(IMAGE_DRAG_TYPE, "picture");
+    const { left, top } = editor.view.coordsAtPos(1);
+    editor.view.dom.dispatchEvent(
+      new DragEvent("drop", {
+        dataTransfer,
+        clientX: left,
+        clientY: top + 1,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  expect(serializeEditorDoc(editor.state.doc).value).toBe("before after");
+});
 
 it("keeps a pasted web link beside an imported thread chip", async () => {
   await using screen = await render(
