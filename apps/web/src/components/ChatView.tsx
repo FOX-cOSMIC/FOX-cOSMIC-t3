@@ -4684,7 +4684,7 @@ export default function ChatView(props: ChatViewProps) {
                                 activeProjectId={activeProject?.id ?? null}
                                 projectName={activeProject?.title}
                                 contextWindow={resolveComposerContextWindow(activeContextWindow, {
-                                  handoffPending: pendingHandoff !== null,
+                                  handoffPending: hasPendingHandoff,
                                   freshSessionPending,
                                 })}
                                 startedThreadDetailLoading={isStartedThreadDetailLoading({
