@@ -10,8 +10,8 @@ import * as Schema from "effect/Schema";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 
-/** Dated copies kept under <T3 home>/pre-update-backups; older ones are removed. */
-const KEPT_INSTALL_BACKUPS = 3;
+/** The names this file gives its copies. Anything else in that folder is not ours to remove. */
+const BACKUP_FOLDER_NAME = /^\d{4}-\d{2}-\d{2}T[\d-]+Z_.+_to_.+$/;
 
 export class UserDataBackupError extends Schema.TaggedError<UserDataBackupError>()(
   "UserDataBackupError",
@@ -28,6 +28,8 @@ export interface BackupUserDataInput {
   readonly baseDir: string;
   readonly fromVersion: string;
   readonly targetVersion: string;
+  /** True when T3 did not work before this copy, so an earlier copy can be the only good one. */
+  readonly keepEarlier: boolean;
   readonly now: DateTime.Utc;
 }
 
@@ -73,8 +75,8 @@ const copyWithoutSkipped: (
 const folderPart = (version: string) => version.replace(/[^A-Za-z0-9._-]/g, "-");
 
 /**
- * Copies <baseDir>/userdata, without the speech models, into a new folder under <baseDir>/pre-update-backups, named for the
- * time and the two versions, and returns that folder. Returns none when there is no data yet.
+ * Copies <baseDir>/userdata, without the speech models, into a new dated folder and returns it; none
+ * when there is no data yet. Earlier copies go once it is complete, and a copy that fails removes itself.
  * The caller stops the backends first, so the database is closed and the copy is consistent.
  */
 export const backupUserData = Effect.fn("desktop.updates.backupUserData")(
@@ -86,21 +88,29 @@ export const backupUserData = Effect.fn("desktop.updates.backupUserData")(
 
     const backupsDir = path.join(input.baseDir, "pre-update-backups");
     const stamp = DateTime.formatIso(input.now).replace(/[:.]/g, "-");
-    const folder = path.join(
-      backupsDir,
-      `${stamp}_${folderPart(input.fromVersion)}_to_${folderPart(input.targetVersion)}`,
-    );
+    const folderName = `${stamp}_${folderPart(input.fromVersion)}_to_${folderPart(input.targetVersion)}`;
+    const folder = path.join(backupsDir, folderName);
     yield* fileSystem.makeDirectory(folder, { recursive: true });
-    yield* copyWithoutSkipped(source, path.join(folder, "userdata"), SKIPPED_FOLDERS);
+    const removeCopy = (name: string) =>
+      fileSystem
+        .remove(path.join(backupsDir, name), { recursive: true, force: true })
+        .pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("could not remove a data copy", { name, cause }),
+          ),
+        );
+    yield* copyWithoutSkipped(source, path.join(folder, "userdata"), SKIPPED_FOLDERS).pipe(
+      Effect.onError(() => removeCopy(folderName)),
+    );
 
-    // Names start with the time, so sorting them puts the oldest first. A failed cleanup keeps the new copy.
-    const names = (yield* fileSystem.readDirectory(backupsDir)).toSorted();
-    const stale = names.slice(0, Math.max(0, names.length - KEPT_INSTALL_BACKUPS));
-    yield* Effect.forEach(
-      stale,
-      (name) => fileSystem.remove(path.join(backupsDir, name), { recursive: true, force: true }),
-      { discard: true },
-    ).pipe(Effect.ignore);
+    // A failed cleanup keeps the new copy and does not cancel the install.
+    const names = yield* fileSystem.readDirectory(backupsDir).pipe(Effect.orElseSucceed(() => []));
+    const earlier = names
+      .filter((name) => name !== folderName && BACKUP_FOLDER_NAME.test(name))
+      .toSorted();
+    // Names start with the time. At most three copies, so they cannot fill the disk when T3 never works.
+    const stale = input.keepEarlier ? earlier.slice(0, -2) : earlier;
+    yield* Effect.forEach(stale, removeCopy, { discard: true });
 
     return Option.some(folder);
   },
@@ -112,7 +122,7 @@ export class UserDataBackup extends Context.Service<
   {
     /** Copies the data before an install to `targetVersion`. A failed copy cancels that install. */
     readonly backupBeforeInstall: (
-      targetVersion: string,
+      input: Pick<BackupUserDataInput, "targetVersion" | "keepEarlier">,
     ) => Effect.Effect<Option.Option<string>, UserDataBackupError>;
   }
 >()("@t3tools/desktop/updates/userDataBackup") {}
@@ -124,20 +134,19 @@ export const layer = Layer.effect(
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     return UserDataBackup.of({
-      backupBeforeInstall: Effect.fn("desktop.updates.backupBeforeInstall")(
-        function* (targetVersion) {
-          const now = yield* DateTime.now;
-          return yield* backupUserData({
-            baseDir: environment.baseDir,
-            fromVersion: environment.appVersion,
-            targetVersion,
-            now,
-          }).pipe(
-            Effect.provideService(FileSystem.FileSystem, fileSystem),
-            Effect.provideService(Path.Path, path),
-          );
-        },
-      ),
+      backupBeforeInstall: Effect.fn("desktop.updates.backupBeforeInstall")(function* (input) {
+        const now = yield* DateTime.now;
+        return yield* backupUserData({
+          baseDir: environment.baseDir,
+          fromVersion: environment.appVersion,
+          targetVersion: input.targetVersion,
+          keepEarlier: input.keepEarlier,
+          now,
+        }).pipe(
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, path),
+        );
+      }),
     });
   }),
 );

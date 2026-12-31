@@ -995,6 +995,42 @@ describe("DesktopUpdates", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
+  it.effect.each([
+    { ready: true, keepEarlier: false, name: "drops the earlier copy when the server works" },
+    { ready: false, keepEarlier: true, name: "keeps the earlier copy when the server is down" },
+  ])("$name", ({ ready, keepEarlier }) => {
+    let running = true;
+    const primary = {
+      id: DesktopBackendPool.PRIMARY_INSTANCE_ID,
+      label: Effect.succeed("primary"),
+      currentConfig: Effect.succeedNone,
+      start: Effect.void,
+      stop: () => Effect.sync(() => void (running = false)),
+      // Not ready once stopped: the update has to ask before it stops the server.
+      snapshot: Effect.sync(() => ({
+        desiredRunning: running,
+        ready: running && ready,
+        activePid: Option.none(),
+        restartAttempt: 0,
+        restartScheduled: false,
+      })),
+      waitForReady: () => Effect.succeed(true),
+    } satisfies DesktopBackendPool.DesktopBackendInstance;
+    const harness = makeHarness({ backendInstances: [primary] });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        harness.emit("update-downloaded", { version: "1.2.4" });
+        yield* flushCallbacks;
+
+        yield* updates.install;
+        assert.deepEqual(harness.backupsKeepingEarlier, [keepEarlier]);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
   it.effect("cancels the install and restarts the backends when the copy fails", () => {
     const harness = makeHarness({
       backupBeforeInstall: Effect.fail(new UserDataBackupError({ cause: new Error("disk full") })),
