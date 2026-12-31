@@ -1192,6 +1192,8 @@ export const make = Effect.gen(function* () {
           }
           // Stop pooled backends and SSH tunnels before quitAndInstall can outrun their scope finalizers.
           const instances = yield* pool.list;
+          // stop clears ready too, and the copy below has to know whether this version worked.
+          const { ready: serverWorked } = yield* (yield* pool.primary).snapshot;
           // stop clears desiredRunning, so retain the recovery set beforehand.
           const runningInstances = yield* Effect.filter(instances, (instance) =>
             instance.snapshot.pipe(Effect.map((snapshot) => snapshot.desiredRunning)),
@@ -1226,7 +1228,10 @@ export const make = Effect.gen(function* () {
           }
           // The copy runs with the backends stopped (their databases are closed) and before the
           // installer starts. A failed copy cancels the install through recoverFailedInstall.
-          yield* userDataBackup.backupBeforeInstall(state.downloadedVersion ?? "unknown");
+          yield* userDataBackup.backupBeforeInstall({
+            targetVersion: state.downloadedVersion ?? "unknown",
+            keepEarlier: !serverWorked,
+          });
           if (environment.platform === "darwin") yield* keepMacAppName;
           yield* electronUpdater.quitAndInstall({
             isSilent: true,

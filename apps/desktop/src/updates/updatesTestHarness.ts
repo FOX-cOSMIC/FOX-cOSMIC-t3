@@ -76,6 +76,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
   const listeners = new Map<string, Set<(...args: readonly unknown[]) => void>>();
   const sentStates: DesktopUpdateState[] = [];
   const installSteps: string[] = [];
+  const backupsKeepingEarlier: boolean[] = [];
 
   const addListener = (eventName: string, listener: (...args: readonly unknown[]) => void) => {
     const eventListeners = listeners.get(eventName) ?? new Set();
@@ -347,12 +348,11 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
   });
 
   const layerBackup = Layer.succeed(UserDataBackup.UserDataBackup, {
-    backupBeforeInstall: Effect.fn("UserDataBackup.backupBeforeInstall")(
-      function* (_targetVersion) {
-        installSteps.push("backup");
-        return yield* options.backupBeforeInstall ?? Effect.succeedNone;
-      },
-    ),
+    backupBeforeInstall: Effect.fn("UserDataBackup.backupBeforeInstall")(function* (input) {
+      installSteps.push("backup");
+      backupsKeepingEarlier.push(input.keepEarlier);
+      return yield* options.backupBeforeInstall ?? Effect.succeedNone;
+    }),
   });
 
   const layer = DesktopUpdates.layer.pipe(
@@ -405,6 +405,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
     checkCount: () => checkCount,
     quitAndInstalls: () => quitAndInstallCount,
     installSteps,
+    backupsKeepingEarlier,
     updateRestartMarkers,
     updateInProgressMarker: () =>
       [...updateMarkerContents].find(([path]) => path.endsWith("/desktop-update-in-progress"))?.[1],

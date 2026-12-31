@@ -24,6 +24,7 @@ describe("backupUserData", () => {
           baseDir,
           fromVersion: "1.2.3",
           targetVersion: "1.2.4",
+          keepEarlier: false,
           now: at("2026-10-30T20:00:00.000Z"),
         }),
       );
@@ -60,6 +61,7 @@ describe("backupUserData", () => {
           baseDir,
           fromVersion: "1.2.3",
           targetVersion: "1.2.4",
+          keepEarlier: false,
           now: at("2026-10-30T20:00:00.000Z"),
         }),
       );
@@ -90,6 +92,7 @@ describe("backupUserData", () => {
           baseDir,
           fromVersion: "1.2.3",
           targetVersion: "1.2.4",
+          keepEarlier: false,
           now: at("2026-10-30T20:00:00.000Z"),
         }),
       );
@@ -98,27 +101,86 @@ describe("backupUserData", () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
-  it.effect("keeps the three newest backups and removes older ones", () =>
+  it.effect("keeps only the copy it just made, and leaves other folders alone", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-backup-" });
+      const backupsDir = path.join(baseDir, "pre-update-backups");
+      yield* fileSystem.makeDirectory(path.join(baseDir, "userdata"), { recursive: true });
+      yield* fileSystem.makeDirectory(path.join(backupsDir, "kept-by-hand"), { recursive: true });
+
+      // The last one is dated before the others, as after a clock change: the newest copy still stays.
+      for (const day of ["02", "03", "01"]) {
+        yield* UserDataBackup.backupUserData({
+          baseDir,
+          fromVersion: "1.2.3",
+          targetVersion: "1.2.4",
+          keepEarlier: false,
+          now: at(`2026-10-${day}T20:00:00.000Z`),
+        });
+      }
+
+      assert.deepEqual((yield* fileSystem.readDirectory(backupsDir)).toSorted(), [
+        "2026-10-01T20-00-00-000Z_1.2.3_to_1.2.4",
+        "kept-by-hand",
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("keeps the earlier copies when the data to copy may be broken", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-backup-" });
       yield* fileSystem.makeDirectory(path.join(baseDir, "userdata"), { recursive: true });
-
-      for (const day of ["01", "02", "03", "04"]) {
+      const kept = Effect.fnUntraced(function* (day: string, keepEarlier: boolean) {
         yield* UserDataBackup.backupUserData({
           baseDir,
           fromVersion: "1.2.3",
           targetVersion: "1.2.4",
+          keepEarlier,
           now: at(`2026-10-${day}T20:00:00.000Z`),
         });
-      }
+        const names = yield* fileSystem.readDirectory(path.join(baseDir, "pre-update-backups"));
+        return names.map((name) => name.slice(8, 10)).toSorted();
+      });
 
-      const kept = yield* fileSystem.readDirectory(path.join(baseDir, "pre-update-backups"));
-      assert.deepEqual(kept.toSorted(), [
-        "2026-10-02T20-00-00-000Z_1.2.3_to_1.2.4",
-        "2026-10-03T20-00-00-000Z_1.2.3_to_1.2.4",
-        "2026-10-04T20-00-00-000Z_1.2.3_to_1.2.4",
+      assert.deepEqual(yield* kept("01", false), ["01"]);
+      assert.deepEqual(yield* kept("02", true), ["01", "02"]);
+      assert.deepEqual(yield* kept("03", true), ["01", "02", "03"]);
+      // At most three, so copies cannot fill the disk when T3 never works.
+      assert.deepEqual(yield* kept("04", true), ["02", "03", "04"]);
+      assert.deepEqual(yield* kept("05", false), ["05"]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("removes a copy that failed halfway and keeps the one before it", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-backup-" });
+      const userdata = path.join(baseDir, "userdata");
+      yield* fileSystem.makeDirectory(userdata, { recursive: true });
+      yield* fileSystem.writeFileString(path.join(userdata, "a-readable"), "data");
+      const backup = (day: string) =>
+        UserDataBackup.backupUserData({
+          baseDir,
+          fromVersion: "1.2.3",
+          targetVersion: "1.2.4",
+          keepEarlier: false,
+          now: at(`2026-10-${day}T20:00:00.000Z`),
+        });
+
+      yield* backup("01");
+      // Sorts after "a-readable", so the copy has begun when it reaches a file it cannot read.
+      yield* fileSystem.writeFileString(path.join(userdata, "b-unreadable"), "data");
+      yield* fileSystem.chmod(path.join(userdata, "b-unreadable"), 0);
+      const failure = yield* backup("02").pipe(Effect.flip);
+
+      assert.equal(failure._tag, "UserDataBackupError");
+      assert.deepEqual(yield* fileSystem.readDirectory(path.join(baseDir, "pre-update-backups")), [
+        "2026-10-01T20-00-00-000Z_1.2.3_to_1.2.4",
       ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
@@ -133,6 +195,7 @@ describe("backupUserData", () => {
         baseDir,
         fromVersion: "1.2.3",
         targetVersion: "1.2.4",
+        keepEarlier: false,
         now: at("2026-10-30T20:00:00.000Z"),
       });
 
@@ -154,6 +217,7 @@ describe("backupUserData", () => {
         baseDir,
         fromVersion: "1.2.3",
         targetVersion: "1.2.4",
+        keepEarlier: false,
         now: at("2026-10-30T20:00:00.000Z"),
       }).pipe(Effect.flip);
 
