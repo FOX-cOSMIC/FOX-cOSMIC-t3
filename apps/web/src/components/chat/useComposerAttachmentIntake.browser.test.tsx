@@ -331,6 +331,7 @@ it("keeps an attached picture readable after its file on disk is deleted", async
         addComposerImagesToDraft: (images) => store.addImages(target, images),
         addComposerFilesToDraft: () => ({ addedIds: [], committedIds: [] }),
         removeComposerImageFromDraft: () => {},
+        isPasteAsTextShortcutTaken: () => false,
         insertAttachmentReferences: () => false,
       }}
       ready={(value) => {
